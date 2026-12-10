@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Airplane Mode AI</title>
+<meta name="description" content="An AI that runs entirely on your device. No server, no API key, no internet needed after a one-time download.">
+<meta name="theme-color" content="#0a1020">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<style>
+:root{
+  --bg:#0a1020; --panel:#111a30; --panel2:#17233f; --line:#243456; --text:#e9eefb; --mute:#8d9bbd;
+  --amber:#ffb020; --green:#3ddc97; --red:#ff6b6b; --blue:#6aa8ff;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans","Noto Sans Telugu","Noto Sans Devanagari",sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{background:var(--bg);color:var(--text);font-family:var(--sans);font-size:15px;line-height:1.5;
+  background-image:radial-gradient(900px 400px at 85% -10%,rgba(106,168,255,.14),transparent 60%),radial-gradient(700px 360px at -10% 110%,rgba(255,176,32,.08),transparent 60%);
+  display:flex;flex-direction:column;min-height:100dvh;padding-top:env(safe-area-inset-top)}
+body.offline{background-image:radial-gradient(900px 400px at 85% -10%,rgba(255,176,32,.18),transparent 60%),radial-gradient(700px 360px at -10% 110%,rgba(61,220,151,.08),transparent 60%)}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px 8px;max-width:860px;width:100%;margin:0 auto}
+.brand{display:flex;align-items:center;gap:10px}
+.logo{width:34px;height:34px;border-radius:10px;background:var(--panel2);border:1px solid var(--line);display:grid;place-items:center;font-size:18px}
+.brand h1{font-size:16px;font-weight:700;letter-spacing:.2px}
+.brand small{display:block;color:var(--mute);font-size:11px;margin-top:-2px}
+.pill{font-family:var(--mono);font-size:11px;font-weight:700;letter-spacing:.8px;padding:6px 10px;border-radius:999px;border:1px solid;display:flex;align-items:center;gap:7px;white-space:nowrap}
+.pill i{width:8px;height:8px;border-radius:50%;background:currentColor;box-shadow:0 0 10px currentColor}
+.pill.on{color:var(--green);border-color:rgba(61,220,151,.4);background:rgba(61,220,151,.08)}
+.pill.off{color:var(--amber);border-color:rgba(255,176,32,.5);background:rgba(255,176,32,.1)}
+.pill.off i{animation:blink 1.4s infinite}
+@keyframes blink{50%{opacity:.25}}
+main{flex:1;display:flex;flex-direction:column;gap:12px;width:100%;max-width:860px;margin:0 auto;padding:4px 16px 12px;min-height:0}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.tile{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:9px 10px}
+.tile b{display:block;font-family:var(--mono);font-size:10px;letter-spacing:1px;color:var(--mute);font-weight:600}
+.tile span{display:block;font-family:var(--mono);font-size:16px;font-weight:700;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile span.good{color:var(--green)} .tile span.warn{color:var(--amber)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px}
+.card h2{font-size:15px;margin-bottom:4px}
+.card p{color:var(--mute);font-size:13px}
+.steps{display:grid;gap:8px;margin:12px 0}
+.step{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--mute)}
+.step em{font-style:normal;width:22px;height:22px;border-radius:50%;border:1px solid var(--line);display:grid;place-items:center;font-size:11px;font-family:var(--mono);flex:none}
+.step.done{color:var(--text)} .step.done em{background:var(--green);border-color:var(--green);color:#04210f}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+select,button,textarea{font:inherit;color:inherit}
+select{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;flex:1;min-width:200px}
+.btn{background:var(--amber);color:#2a1a00;border:0;border-radius:10px;padding:10px 16px;font-weight:700;cursor:pointer}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn.ghost{background:transparent;color:var(--text);border:1px solid var(--line)}
+.bar{height:8px;background:var(--panel2);border-radius:99px;overflow:hidden;margin-top:12px}
+.bar>div{height:100%;width:0;background:linear-gradient(90deg,var(--amber),var(--green));transition:width .2s}
+#loadmsg{font-family:var(--mono);font-size:11px;color:var(--mute);margin-top:8px;min-height:16px;word-break:break-word}
+.err{color:var(--red);font-size:13px;margin-top:8px}
+#chatwrap{flex:1;display:flex;flex-direction:column;min-height:0;gap:10px}
+#chat{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding:2px 0 6px;min-height:200px}
+.msg{max-width:92%;padding:10px 13px;border-radius:14px;white-space:pre-wrap;word-wrap:break-word;overflow-wrap:anywhere}
+.msg.user{align-self:flex-end;background:var(--blue);color:#06142e;border-bottom-right-radius:4px}
+.msg.ai{align-self:flex-start;background:var(--panel);border:1px solid var(--line);border-bottom-left-radius:4px}
+.msg code{font-family:var(--mono);font-size:12.5px;background:rgba(255,255,255,.08);padding:1px 5px;border-radius:5px}
+.msg pre{background:#070c19;border:1px solid var(--line);border-radius:10px;padding:10px;overflow-x:auto;margin:6px 0}
+.msg pre code{background:none;padding:0}
+.msg .meta{display:block;margin-top:6px;font-family:var(--mono);font-size:10.5px;color:var(--mute)}
+.msg .meta.proof{color:var(--green)}
+.empty{margin:auto;text-align:center;color:var(--mute);max-width:420px;padding:20px}
+.empty .big{font-size:42px}
+.empty h3{color:var(--text);font-size:17px;margin:6px 0}
+.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:12.5px;cursor:pointer;color:var(--mute)}
+.chip.active{border-color:var(--amber);color:var(--amber);background:rgba(255,176,32,.08)}
+.composer{display:flex;gap:8px;align-items:flex-end;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:8px}
+.composer textarea{flex:1;background:transparent;border:0;outline:0;resize:none;max-height:140px;padding:6px 8px;line-height:1.4}
+.composer .btn{padding:10px 14px}
+footer{text-align:center;color:var(--mute);font-size:11px;padding:8px 16px calc(12px + env(safe-area-inset-bottom));max-width:860px;margin:0 auto;width:100%}
+footer a{color:var(--mute)}
+.hide{display:none!important}
+.tip{background:rgba(255,176,32,.1);border:1px dashed rgba(255,176,32,.5);color:var(--amber);border-radius:12px;padding:9px 12px;font-size:13px}
+@media(max-width:520px){.tiles{grid-template-columns:repeat(2,1fr)}.brand small{display:none}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="logo">✈️</div>
+    <div><h1>Airplane Mode AI</h1><small>Private AI · runs on your device</small></div>
+  </div>
+  <div id="pill" class="pill on"><i></i><span id="pilltxt">ONLINE</span></div>
+</header>
+
+<main>
+  <section class="tiles" aria-label="Status">
+    <div class="tile"><b>LINK</b><span id="tLink" class="good">ONLINE</span></div>
+    <div class="tile"><b>NET CALLS · LAST ANSWER</b><span id="tNet">—</span></div>
+    <div class="tile"><b>SPEED</b><span id="tSpeed">—</span></div>
+    <div class="tile"><b>STORED ON DEVICE</b><span id="tStore">—</span></div>
+  </section>
+
+  <section id="setup" class="card">
+    <h2>Get your on-device brain ready</h2>
+    <p>One-time download. After that, the model lives in your browser and answers with zero internet.</p>
+    <div class="steps">
+      <div class="step" id="s1"><em>1</em><span>App saved for offline use</span></div>
+      <div class="step" id="s2"><em>2</em><span>AI model downloaded to this device</span></div>
+      <div class="step" id="s3"><em>3</em><span>Switch on airplane mode and ask anything</span></div>
+    </div>
+    <div class="row">
+      <select id="model" aria-label="Model"></select>
+      <button id="load" class="btn" disabled>Load model</button>
+    </div>
+    <div class="bar"><div id="barfill"></div></div>
+    <div id="loadmsg"></div>
+    <div id="err" class="err hide"></div>
+    <p id="device" style="margin-top:10px;font-family:var(--mono);font-size:11px"></p>
+  </section>
+
+  <section id="chatwrap" class="hide">
+    <div id="tip" class="tip hide">✈️ Model is ready. Turn off Wi-Fi and mobile data now, then ask a question.</div>
+    <div class="chips" id="modes" role="tablist" aria-label="Mode"></div>
+    <div id="chat" aria-live="polite"></div>
+    <div class="composer">
+      <textarea id="input" rows="1" placeholder="Ask anything…"></textarea>
+      <button id="stop" class="btn ghost hide" title="Stop">■</button>
+      <button id="send" class="btn">Send</button>
+    </div>
+    <div class="row" style="justify-content:space-between">
+      <button id="clear" class="btn ghost" style="padding:6px 12px;font-size:12px">Clear chat</button>
+      <button id="install" class="btn ghost hide" style="padding:6px 12px;font-size:12px">Install app</button>
+    </div>
+  </section>
+</main>
+
+<footer>
+  Nothing you type leaves this device. Model weights are cached in your browser; no server, no API key.<br>
+  Designed &amp; Architected by Krishnamurthy Kandregula · Made by Claude
+</footer>
+
+<script type="module">
+const WEBLLM_URL = "https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.89/+esm";
+
+const PREFERRED = [
+  { id: "SmolLM2-360M-Instruct-q4f16_1-MLC",  label: "Tiny · SmolLM2 360M (fastest)" },
+  { id: "Qwen2.5-0.5B-Instruct-q4f16_1-MLC",  label: "Light · Qwen2.5 0.5B" },
+  { id: "Llama-3.2-1B-Instruct-q4f16_1-MLC",  label: "Balanced · Llama 3.2 1B" },
+  { id: "Qwen2.5-1.5B-Instruct-q4f16_1-MLC",  label: "Smarter · Qwen2.5 1.5B" },
+];
+
+const MODES = {
+  tutor:  { name: "🎓 Tutor",     sys: "You are a patient tutor. Explain simply, using a short everyday example (Indian context is welcome). Keep answers under 150 words unless asked for more.", ph: "Explain how UPI works" },
+  notes:  { name: "📝 Summarize", sys: "You summarize text. Return 3 to 5 crisp bullet points, then one line starting with 'Action:' if any action is implied.", ph: "Paste notes or an article to summarize" },
+  draft:  { name: "✉️ Draft",     sys: "You write clear, polite, professional messages and emails. Give a subject line when it is an email. Keep it concise.", ph: "Draft a leave request to my manager for Friday" },
+  think:  { name: "💡 Brainstorm",sys: "You are a sharp brainstorming partner. Give 5 distinct, practical ideas, each in one line, then say which one you would pick and why.", ph: "5 weekend side-project ideas for a beginner" },
+  code:   { name: "💻 Code",      sys: "You are a concise coding assistant. Give working code in fenced blocks and a one-line explanation.", ph: "Write a JavaScript function to debounce" },
+};
+
+const $ = id => document.getElementById(id);
+const el = { pill:$("pill"), pilltxt:$("pilltxt"), tLink:$("tLink"), tNet:$("tNet"), tSpeed:$("tSpeed"), tStore:$("tStore"),
+  setup:$("setup"), model:$("model"), load:$("load"), bar:$("barfill"), loadmsg:$("loadmsg"), err:$("err"), device:$("device"),
+  chatwrap:$("chatwrap"), tip:$("tip"), modes:$("modes"), chat:$("chat"), input:$("input"), send:$("send"), stop:$("stop"),
+  clear:$("clear"), install:$("install"), s1:$("s1"), s2:$("s2"), s3:$("s3") };
+
+let webllm = null, engine = null, busy = false, mode = "tutor", history = [], cachedMap = {};
+
+/* ---------- helpers ---------- */
+const esc = s => s.replace(/[&<>"]/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[c]));
+function md(s){
+  s = esc(s);
+  s = s.replace(/```(\w*)\n?([\s\S]*?)```/g, (m,l,c) => `<pre><code>${c.replace(/\n$/,"")}</code></pre>`);
+  s = s.replace(/`([^`\n]+)`/g, "<code>$1</code>");
+  s = s.replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>");
+  s = s.replace(/^\s*[-*]\s+/gm, "• ");
+  return s;
+}
+function showErr(m){ el.err.textContent = m; el.err.classList.remove("hide"); }
+function fmtMB(b){ return b > 1e9 ? (b/1e9).toFixed(1)+" GB" : Math.round(b/1e6)+" MB"; }
+const save = () => { try { localStorage.setItem("amai.history", JSON.stringify(history.slice(-40))); localStorage.setItem("amai.mode", mode); } catch(e){} };
+
+/* ---------- connectivity ---------- */
+function setLink(){
+  const on = navigator.onLine;
+  document.body.classList.toggle("offline", !on);
+  el.pill.className = "pill " + (on ? "on" : "off");
+  el.pilltxt.textContent = on ? "ONLINE" : "✈ AIRPLANE MODE";
+  el.tLink.textContent = on ? "ONLINE" : "OFFLINE";
+  el.tLink.className = on ? "good" : "warn";
+  updateSteps();
+}
+addEventListener("online", setLink); addEventListener("offline", setLink);
+
+async function updateStorage(){
+  try { const e = await navigator.storage.estimate(); el.tStore.textContent = fmtMB(e.usage || 0); } catch(e){ el.tStore.textContent = "n/a"; }
+}
+
+function updateSteps(){
+  const swOk = !!(navigator.serviceWorker && navigator.serviceWorker.controller);
+  const modelOk = Object.values(cachedMap).some(Boolean) || !!engine;
+  el.s1.classList.toggle("done", swOk);
+  el.s2.classList.toggle("done", modelOk);
+  el.s3.classList.toggle("done", modelOk && !navigator.onLine);
+}
+
+/* ---------- service worker ---------- */
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+  navigator.serviceWorker.register("sw.js").then(() => navigator.serviceWorker.ready).then(updateSteps).catch(()=>{});
+  navigator.serviceWorker.addEventListener("controllerchange", () => { updateSteps(); warmCache(); });
+}
+async function warmCache(){
+  // Re-request the library files through the service worker so they are stored for offline use.
+  if (!navigator.serviceWorker || !navigator.serviceWorker.controller) return;
+  const urls = [...new Set(performance.getEntriesByType("resource").map(e => e.name).filter(u => u.startsWith("https://cdn.jsdelivr.net/")))];
+  await Promise.all(urls.map(u => fetch(u, { mode:"cors" }).catch(()=>{})));
+}
+
+/* ---------- install ---------- */
+let deferredPrompt = null;
+addEventListener("beforeinstallprompt", e => { e.preventDefault(); deferredPrompt = e; el.install.classList.remove("hide"); });
+el.install.onclick = async () => { if (!deferredPrompt) return; deferredPrompt.prompt(); await deferredPrompt.userChoice; deferredPrompt = null; el.install.classList.add("hide"); };
+
+/* ---------- boot ---------- */
+async function boot(){
+  setLink(); updateStorage();
+  try { history = JSON.parse(localStorage.getItem("amai.history") || "[]"); mode = localStorage.getItem("amai.mode") || "tutor"; } catch(e){}
+  if (!MODES[mode]) mode = "tutor";
+
+  if (!navigator.gpu) {
+    showErr("This browser has no WebGPU, which on-device AI needs. Use Chrome or Edge 113+ on desktop or Android, or Safari 18+ on recent iPhones and Macs.");
+    el.load.disabled = true; return;
+  }
+  try {
+    const ad = await navigator.gpu.requestAdapter();
+    if (ad) { const i = ad.info || {}; el.device.textContent = "GPU: " + ([i.vendor, i.architecture, i.description].filter(Boolean).join(" ") || "WebGPU ready"); }
+    else { showErr("WebGPU is present but no GPU adapter was found."); el.load.disabled = true; return; }
+  } catch(e){}
+
+  try { webllm = await import(WEBLLM_URL); }
+  catch(e){ showErr("Could not load the AI library. Connect once to the internet, open this page, then retry."); return; }
+  warmCache();
+
+  const list = webllm.prebuiltAppConfig.model_list;
+  const opts = PREFERRED.filter(p => list.some(m => m.model_id === p.id));
+  for (const p of opts) {
+    const rec = list.find(m => m.model_id === p.id);
+    try { cachedMap[p.id] = await webllm.hasModelInCache(p.id); } catch(e){ cachedMap[p.id] = false; }
+    const o = document.createElement("option");
+    o.value = p.id;
+    o.textContent = p.label + (rec.vram_required_MB ? ` · ~${Math.round(rec.vram_required_MB)} MB GPU` : "") + (cachedMap[p.id] ? " · ✓ on device" : "");
+    el.model.appendChild(o);
+  }
+  if (!opts.length) { showErr("No supported models found in this web-llm version."); return; }
+  el.model.value = (opts.find(o => cachedMap[o.id]) || opts[1] || opts[0]).id;
+  el.load.disabled = false;
+  syncLoadBtn(); updateSteps();
+}
+function syncLoadBtn(){ el.load.textContent = cachedMap[el.model.value] ? "Load from device" : "Download & load"; }
+el.model.onchange = syncLoadBtn;
+
+/* ---------- load model ---------- */
+el.load.onclick = async () => {
+  el.load.disabled = true; el.model.disabled = true; el.err.classList.add("hide");
+  const id = el.model.value;
+  try {
+    if (engine) { await engine.unload(); engine = null; }
+    engine = await webllm.CreateMLCEngine(id, {
+      initProgressCallback: r => { el.bar.style.width = Math.round((r.progress || 0) * 100) + "%"; el.loadmsg.textContent = r.text || ""; }
+    });
+    cachedMap[id] = true;
+    try { await navigator.storage.persist(); } catch(e){}
+    el.bar.style.width = "100%";
+    enterChat();
+  } catch (e) {
+    engine = null;
+    showErr("Could not load the model: " + (e && e.message ? e.message : e) + (navigator.onLine ? "" : " (You are offline and this model is not downloaded yet.)"));
+    el.load.disabled = false; el.model.disabled = false;
+  }
+  updateStorage(); updateSteps();
+};
+
+/* ---------- chat ---------- */
+function enterChat(){
+  el.setup.classList.add("hide"); el.chatwrap.classList.remove("hide");
+  if (navigator.onLine) el.tip.classList.remove("hide");
+  renderModes(); renderChat(); el.input.focus();
+}
+function renderModes(){
+  el.modes.innerHTML = "";
+  for (const [k,m] of Object.entries(MODES)) {
+    const b = document.createElement("button");
+    b.className = "chip" + (k === mode ? " active" : ""); b.textContent = m.name;
+    b.onclick = () => { mode = k; save(); renderModes(); el.input.placeholder = MODES[k].ph; renderChat(); };
+    el.modes.appendChild(b);
+  }
+  el.input.placeholder = MODES[mode].ph;
+}
+function bubble(role, html, meta, proof){
+  const d = document.createElement("div"); d.className = "msg " + role; d.innerHTML = html;
+  if (meta) { const s = document.createElement("span"); s.className = "meta" + (proof ? " proof" : ""); s.textContent = meta; d.appendChild(s); }
+  el.chat.appendChild(d); el.chat.scrollTop = el.chat.scrollHeight; return d;
+}
+function renderChat(){
+  el.chat.innerHTML = "";
+  if (!history.length) {
+    el.chat.innerHTML = `<div class="empty"><div class="big">✈️</div><h3>Ask me anything, offline</h3><p>Pick a mode above. Then switch off Wi-Fi and mobile data. Your answers keep coming, and nothing leaves this device.</p></div>`;
+    return;
+  }
+  for (const m of history) bubble(m.role === "user" ? "user" : "ai", m.role === "user" ? esc(m.content) : md(m.content), m.meta, m.proof);
+}
+function netCount(){ return performance.getEntriesByType("resource").length; }
+
+async function ask(){
+  const text = el.input.value.trim();
+  if (!text || busy || !engine) return;
+  busy = true; el.send.disabled = true; el.stop.classList.remove("hide"); el.tip.classList.add("hide");
+  el.input.value = ""; el.input.style.height = "auto";
+  if (!history.length) el.chat.innerHTML = "";
+  history.push({ role:"user", content:text }); bubble("user", esc(text));
+  const out = bubble("ai", "…");
+  const msgs = [{ role:"system", content: MODES[mode].sys }, ...history.slice(-8).map(({role,content}) => ({role,content}))];
+  const before = netCount(), wasOnline = navigator.onLine, t0 = performance.now();
+  let acc = "", chunks = 0, tps = null, raf = 0;
+  try {
+    const stream = await engine.chat.completions.create({ messages: msgs, stream: true, stream_options:{ include_usage:true }, temperature: 0.7, max_tokens: 700 });
+    for await (const c of stream) {
+      const d = c.choices[0] && c.choices[0].delta && c.choices[0].delta.content;
+      if (d) { acc += d; chunks++; if (!raf) raf = requestAnimationFrame(() => { raf = 0; out.innerHTML = md(acc); el.chat.scrollTop = el.chat.scrollHeight; }); }
+      if (c.usage && c.usage.extra && c.usage.extra.decode_tokens_per_s) tps = c.usage.extra.decode_tokens_per_s;
+    }
+  } catch (e) { acc = acc || ("Something went wrong: " + (e && e.message ? e.message : e)); }
+  if (raf) cancelAnimationFrame(raf);
+  if (tps == null && chunks) tps = chunks / ((performance.now() - t0) / 1000);
+  const calls = netCount() - before;
+  const offlineNow = !navigator.onLine || !wasOnline;
+  const meta = `${tps ? tps.toFixed(1) + " tok/s · " : ""}${calls} network call${calls === 1 ? "" : "s"}${offlineNow ? " · answered offline ✈" : ""}`;
+  out.innerHTML = md(acc || "(no answer)");
+  const s = document.createElement("span"); s.className = "meta proof"; s.textContent = meta; out.appendChild(s);
+  history.push({ role:"assistant", content: acc, meta, proof:true }); save();
+  el.tNet.textContent = String(calls); el.tNet.className = calls === 0 ? "good" : "warn";
+  if (tps) el.tSpeed.textContent = tps.toFixed(1) + " t/s";
+  busy = false; el.send.disabled = false; el.stop.classList.add("hide"); el.chat.scrollTop = el.chat.scrollHeight;
+  updateStorage();
+}
+el.send.onclick = ask;
+el.stop.onclick = () => { try { engine.interruptGenerate(); } catch(e){} };
+el.input.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(); } });
+el.input.addEventListener("input", () => { el.input.style.height = "auto"; el.input.style.height = Math.min(el.input.scrollHeight, 140) + "px"; });
+el.clear.onclick = () => { history = []; save(); renderChat(); };
+
+boot();
+</script>
+</body>
+</html>
