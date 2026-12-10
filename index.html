@@ -154,6 +154,7 @@ dialog::backdrop{background:rgba(3,6,14,.72)}
   </section>
 
   <section id="chatwrap">
+    <div id="crash" class="tip hide" style="color:var(--red);border-color:rgba(255,107,107,.5);background:rgba(255,107,107,.08)"></div>
     <div id="tip" class="tip hide">✈️ Ready. Turn off Wi-Fi and mobile data, then ask a question. Everything runs on this device.</div>
     <div class="chips" id="modes" role="tablist" aria-label="Mode"></div>
     <div id="chat" aria-live="polite"></div>
@@ -247,7 +248,7 @@ dialog::backdrop{background:rgba(3,6,14,.72)}
 /* ============================================================
    CONFIG
    ============================================================ */
-const APP_VERSION = "2.3";
+const APP_VERSION = "2.5";
 const DEF_LIBS = { webllm: "0.2.89", tf: "3.7.6" };      // versions this app was tested with
 let WEBLLM_URL, TF_DIST, TF_URL;                          // set by applyLibs() from DEF_LIBS or a user update
 const KOKORO_URL = "https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/dist/kokoro.web.js";
@@ -327,6 +328,9 @@ const revs = LS.get("amai2.revs", {});                   // repo -> commit sha w
 const updates = {};                                       // "slot:id" -> {from,to}
 const failed = LS.get("amai2.failed", {});                // "slot:id" -> true if the last load attempt failed
 const errLog = []; let gpuF16 = false, gpuInfo = "";
+const GUARD = "amai2.guard";
+const guardSet = what => LS.set(GUARD, { what, ts: Date.now() });
+const guardClear = () => { try { localStorage.removeItem(GUARD); } catch(e){} };
 const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 function explainErr(e){
   const raw = e && e.message ? e.message : String(e);
@@ -551,7 +555,10 @@ function buildSlots(){
     else if (k === "vlm" && isIOS) sel.value = VLM_MODELS[0].id;
     else if (k === "text") sel.value = (TEXT_MODELS[2] && [...sel.options].find(o => o.value === TEXT_MODELS[2].id)) ? TEXT_MODELS[2].id : (sel.options[0] ? sel.options[0].value : "");
     if (k === "tts") sel.value = ttsKind;
-    sel.onchange = () => { selected[k] = sel.value; LS.set("amai2.sel", selected); refreshSlot(k); };
+    sel.onchange = async () => {
+      selected[k] = sel.value; LS.set("amai2.sel", selected); await refreshSlot(k);
+      if (!working[k] && !$("ld-" + k).disabled) loadSlot(k);          // choosing a model loads it
+    };
     $("ld-" + k).onclick = () => loadSlot(k);
     $("up-" + k).onclick = () => updateModel(k, $("sel-" + k).value);
   }
@@ -594,8 +601,13 @@ async function loadSlot(k){
   if (k === "text" && !navigator.gpu) return gerr("This browser has no WebGPU, which the text and vision models need. Use Chrome or Edge 113+, or Safari 18+.");
   if (k === "vlm" && !navigator.gpu) return gerr("The vision model needs WebGPU.");
   if (!navigator.onLine && !cached[k + ":" + id] && !(k === "tts" && id === "device")) return gerr("You are offline and this model is not on the device yet. Connect once to download it.");
+  guardSet(`loading the ${k === "vlm" ? "vision" : k === "stt" ? "speech" : k === "tts" ? "voice" : "text"} model`);
   gerr(""); working[k] = true; if ($("msg-" + k)) $("msg-" + k).style.color = ""; setSlotProgress(k, 0, "Starting…"); refreshSlot(k); renderModelBar();
   try {
+    if (k === "text" && isIOS && vmodel) {
+      vmodel = null; vproc = null; loaded.vlm = null; renderModelBar(); refreshSlot("vlm");
+      toast("Vision model unloaded to free iPhone memory for text");
+    }
     if (k === "vlm" && isIOS && engine) {
       await engine.unload(); engine = null; loaded.text = null; renderModelBar(); syncComposer();
       toast("Text model unloaded to free iPhone memory for vision");
@@ -607,7 +619,7 @@ async function loadSlot(k){
     delete updates[k + ":" + id]; renderUpdateBadge();
     delete failed[k + ":" + id]; LS.set("amai2.failed", failed);
     selected[k] = id; LS.set("amai2.sel", selected);
-    if (k === "text") LS.set("amai2.lastText", id);
+    if (k === "text") { LS.set("amai2.lastText", id); LS.set("amai2.noAuto", false); }
     setSlotProgress(k, 1, "Ready");
     try { await navigator.storage.persist(); } catch(e){}
   } catch (e) {
@@ -619,14 +631,16 @@ async function loadSlot(k){
     setSlotProgress(k, 0, "");
     const m = $("msg-" + k); if (m) { m.textContent = "⚠ " + why; m.style.color = "var(--red)"; m.scrollIntoView({ block: "center", behavior: "smooth" }); }
   }
-  working[k] = false; await refreshSlot(k); renderModelBar(); updateStorage(); updateSteps(); syncComposer();
+  guardClear(); working[k] = false; await refreshSlot(k); renderModelBar(); updateStorage(); updateSteps(); syncComposer();
   if (k === "text" && loaded.text) { if (navigator.onLine) $("tip").classList.remove("hide"); renderChat(); }
 }
 async function ensure(k){
   if (loaded[k]) return true;
   buildSlotsIfNeeded();
   const id = $("sel-" + k).value; await isCached(k, id); const key = k + ":" + id;
-  if (!cached[key]) { toast(partial[key] ? "Finish the download first (tap Resume)" : "Download this model once first"); openModels(); return false; }
+  const isDevice = k === "tts" && id === "device";
+  if (!cached[key] && !isDevice && !navigator.onLine) { toast("This model needs a one-time download. Connect to the internet."); openModels(); return false; }
+  if (!cached[key] && !isDevice) toast(`Downloading the ${SLOTS[k].title.split(" · ")[0].toLowerCase()} model…`, 5000);
   ensuring = k; try { await loadSlot(k); } finally { ensuring = null; }
   if (!loaded[k]) { openModels(); return false; }
   toast("Ready"); return true;
@@ -662,6 +676,7 @@ async function kokoroSpeak(text){
 }
 function speak(text){
   stopSpeak(); const t = plain(text); if (!t) return;
+  if (ttsKind === "kokoro" && !tts) { ensure("tts").then(ok => ok && tts ? kokoroSpeak(t).catch(() => deviceSpeak(t)) : deviceSpeak(t)); return; }
   if (ttsKind === "kokoro" && tts) kokoroSpeak(t).catch(e => { toast("Neural voice failed, using device voice"); deviceSpeak(t); });
   else deviceSpeak(t);
 }
@@ -725,14 +740,15 @@ $("file").onchange = async e => { const f = e.target.files[0]; e.target.value = 
 const TEXT_EXT = new Set(["txt","md","csv","json","html","xml","log","py","js","ts","java","c","cpp","yaml","yml","tsv","rtf","ini","sql"]);
 const DOC_MAX = 7000;                                   // characters passed to the small text model
 let doc = null;
-const PDFJS = "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/";
+const PDFJS = "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/legacy/build/";
 async function pdfText(file){
   warmUrls([PDFJS + "pdf.min.mjs", PDFJS + "pdf.worker.min.mjs"]);
   const pdfjs = await import(PDFJS + "pdf.min.mjs"); pdfjs.GlobalWorkerOptions.workerSrc = PDFJS + "pdf.worker.min.mjs";
-  const pdf = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise; let out = "";
-  for (let i = 1; i <= Math.min(pdf.numPages, 40) && out.length < DOC_MAX * 1.5; i++) {
-    const tc = await (await pdf.getPage(i)).getTextContent(); out += tc.items.map(t => t.str).join(" ") + "\n";
+  const pdf = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false, disableFontFace: true, useSystemFonts: false, disableAutoFetch: true, disableStream: true }).promise; let out = "";
+  for (let i = 1; i <= Math.min(pdf.numPages, isIOS ? 15 : 40) && out.length < DOC_MAX * 1.5; i++) {
+    const page = await pdf.getPage(i); const tc = await page.getTextContent(); out += tc.items.map(t => t.str).join(" ") + "\n"; page.cleanup();
   }
+  try { await pdf.destroy(); } catch(e){}
   return out;
 }
 async function handleFile(f){
@@ -745,7 +761,11 @@ async function handleFile(f){
     clearAttach(); doc = null; attach = { kind: isVid ? "video" : "image", name, frames }; renderPreview(); return;
   }
   let text;
-  if (f.type === "application/pdf" || ext === "pdf") { toast("Reading PDF…", 6000); text = await pdfText(f); }
+  if (f.type === "application/pdf" || ext === "pdf") {
+    if (isIOS && engine) { await engine.unload(); engine = null; loaded.text = null; renderModelBar(); toast("Text model paused to free iPhone memory while reading the PDF", 5000); }
+    toast("Reading PDF…", 6000); guardSet("reading a PDF");
+    try { text = await pdfText(f); } finally { guardClear(); }
+  }
   else if (f.type.startsWith("text/") || TEXT_EXT.has(ext)) text = await f.text();
   else return toast("Use an image, video, PDF or text file");
   text = text.replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim();
@@ -845,7 +865,15 @@ function renderModes(){
   }
   const vb = document.createElement("button"); vb.className = "chip voice" + (voiceMode ? " active" : ""); vb.textContent = "🗣 Voice mode";
   vb.title = "Speak your question; it is sent automatically and the answer is read aloud";
-  vb.onclick = () => { voiceMode = !voiceMode; LS.set("amai2.voiceMode", voiceMode); renderModes(); toast(voiceMode ? "Voice mode on: speak, it sends and reads the answer" : "Voice mode off"); };
+  vb.onclick = async () => {
+    voiceMode = !voiceMode; LS.set("amai2.voiceMode", voiceMode); renderModes();
+    toast(voiceMode ? "Voice mode on: speak, it sends and reads the answer" : "Voice mode off");
+    if (voiceMode) {
+      const eng = LS.get("amai2.sttEngine", "auto");
+      if (!SR || eng === "private" || (eng === "auto" && !navigator.onLine)) await ensure("stt");
+      if (ttsKind === "kokoro" && !tts) await ensure("tts");
+    }
+  };
   m.appendChild(vb);
   if (!attach) $("input").placeholder = MODES[mode].ph;
 }
@@ -1192,11 +1220,19 @@ async function boot(){
     warmCache();
   }
   buildSlots(); slotsBuilt = true;
+  // If the previous run was closed by the phone mid-task, do not repeat it automatically
+  const g = LS.get(GUARD, null); let crashed = null;
+  if (g && Date.now() - g.ts < 30 * 60e3) { crashed = g.what; errLog.push(new Date().toISOString() + " previous run ended while " + g.what); }
+  guardClear();
+  if (crashed) {
+    const c = $("crash"); c.innerHTML = `The app was closed by your phone while <b>${esc(crashed)}</b>, most likely because it ran out of memory. Automatic loading is paused so it does not repeat. Close other apps and tabs, use a smaller text model (SmolLM2 360M or Qwen2.5 0.5B), and load one model at a time.`;
+    c.classList.remove("hide"); LS.set("amai2.noAuto", true);
+  }
   // Resume the last text model automatically if it is already on the device
   const last = LS.get("amai2.lastText", null);
-  if (webllm && navigator.gpu && last && availableText.some(m => m.id === last) && await isCached("text", last)) {
+  if (!crashed && !LS.get("amai2.noAuto", false) && webllm && navigator.gpu && last && availableText.some(m => m.id === last) && await isCached("text", last)) {
     $("sel-text").value = last; loadSlot("text");
-  } else if (!loaded.text) { openModels(); }
+  } else if (!loaded.text && !crashed) { openModels(); }
   renderEngines(); renderUpdateBadge();
   if (navigator.onLine && Date.now() - LS.get("amai2.lastCheck", 0) > 6 * 3600e3) checkUpdates(true);   // quiet background check, at most every 6 hours
 }
