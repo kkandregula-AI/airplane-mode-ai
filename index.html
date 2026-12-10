@@ -255,7 +255,7 @@ dialog::backdrop{background:rgba(3,6,14,.72)}
 /* ============================================================
    CONFIG
    ============================================================ */
-const APP_VERSION = "2.6";
+const APP_VERSION = "2.7";
 const DEF_LIBS = { webllm: "0.2.89", tf: "3.7.6" };      // versions this app was tested with
 let WEBLLM_URL, TF_DIST, TF_URL;                          // set by applyLibs() from DEF_LIBS or a user update
 const KOKORO_URL = "https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/dist/kokoro.web.js";
@@ -336,7 +336,8 @@ const updates = {};                                       // "slot:id" -> {from,
 const failed = LS.get("amai2.failed", {});                // "slot:id" -> true if the last load attempt failed
 const errLog = []; let gpuF16 = false, gpuInfo = "";
 const GUARD = "amai2.guard";
-const guardSet = what => LS.set(GUARD, { what, ts: Date.now() });
+const guardSet = (what, slot, id) => LS.set(GUARD, { what, slot, id, ts: Date.now() });
+const crashes = LS.get("amai2.crashes", {});               // "slot:id" -> times the page was killed while loading it
 const guardClear = () => { try { localStorage.removeItem(GUARD); } catch(e){} };
 const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 function explainErr(e){
@@ -493,7 +494,8 @@ const LOADERS = {
   async stt(id){
     const T = await getTF(); const meta = STT_MODELS.find(m => m.id === id);
     asr = null; sttIsEn = !!meta.en; const pc = progressFor("stt"); let dev = "CPU", last = null;
-    const attempts = navigator.gpu ? [{ opts: { device: "webgpu", dtype: { encoder_model: "fp32", decoder_model_merged: "q4" } }, tag: "GPU" }, { opts: { device: "wasm" }, tag: "CPU" }] : [{ opts: { device: "wasm" }, tag: "CPU" }];
+    if (isIOS) { try { tf.env.backends.onnx.wasm.numThreads = 1; tf.env.backends.onnx.wasm.proxy = false; } catch(e){} }
+    const attempts = (navigator.gpu && !isIOS) ? [{ opts: { device: "webgpu", dtype: { encoder_model: "fp32", decoder_model_merged: "q4" } }, tag: "GPU" }, { opts: { device: "wasm" }, tag: "CPU" }] : [{ opts: { device: "wasm" }, tag: "CPU" }];
     for (const a of attempts) {
       try { asr = await T.pipeline("automatic-speech-recognition", id, { ...a.opts, progress_callback: pc }); dev = a.tag; last = null; break; }
       catch (e) { last = e; errLog.push(new Date().toISOString() + ` whisper ${a.tag} failed: ${explainErr(e)}`); }
@@ -560,6 +562,7 @@ function buildSlots(){
     }
     const want = selected[k]; if (want && [...sel.options].some(o => o.value === want)) sel.value = want;
     else if (k === "vlm" && isIOS) sel.value = VLM_MODELS[0].id;
+    else if (k === "stt" && isIOS) sel.value = STT_MODELS[0].id;
     else if (k === "text") sel.value = (TEXT_MODELS[2] && [...sel.options].find(o => o.value === TEXT_MODELS[2].id)) ? TEXT_MODELS[2].id : (sel.options[0] ? sel.options[0].value : "");
     if (k === "tts") sel.value = ttsKind;
     sel.onchange = async () => {
@@ -578,6 +581,7 @@ function buildSlots(){
   eng.innerHTML = `<option value="auto">Engine: Auto (instant when online, Whisper offline)</option><option value="instant">Engine: Instant · browser speech service (needs internet)</option><option value="private">Engine: Private · Whisper on this device</option>`;
   eng.value = LS.get("amai2.sttEngine", "auto"); eng.onchange = () => LS.set("amai2.sttEngine", eng.value);
   $("extra-stt").appendChild(eng);
+  if (isIOS) { const h = document.createElement("div"); h.className = "sm-msg"; h.style.flex = "1 1 100%"; h.textContent = "iPhone tip: Instant dictation needs no download and is the most reliable. Whisper is optional, for fully offline use."; $("extra-stt").appendChild(h); }
   const kv = document.createElement("select"); kv.id = "kVoice";
   kv.innerHTML = KOKORO_VOICES.map(([v, n]) => `<option value="${v}">Kokoro voice: ${n}</option>`).join("");
   kv.value = kokoroVoice; kv.onchange = () => { kokoroVoice = kv.value; LS.set("amai2.kvoice", kv.value); };
@@ -589,11 +593,11 @@ async function refreshSlot(k){
   const id = sel.value; await isCached(k, id);
   const isLoaded = loaded[k] && (k === "tts" ? (ttsKind === id) : (loaded[k] || "").startsWith(SLOTS[k].list().find(m => m.id === id)?.name || "\u0000"));
   const st = $("st-" + k);
-  st.textContent = working[k] ? "loading…" : isLoaded ? "✓ ready" : cached[k + ":" + id] ? "on device · not loaded" : partial[k + ":" + id] ? "partial download" : "not downloaded";
+  st.textContent = working[k] ? "loading…" : isLoaded ? "✓ ready" : crashes[k + ":" + id] ? "⚠ crashed the page before" : cached[k + ":" + id] ? "on device · not loaded" : partial[k + ":" + id] ? "partial download" : "not downloaded";
   st.className = isLoaded ? "ready" : "";
   const btn = $("ld-" + k);
   btn.disabled = working[k] || !!isLoaded;
-  btn.textContent = isLoaded ? "Loaded" : (k === "tts" && id === "device") ? "Use" : cached[k + ":" + id] ? "Load from device" : partial[k + ":" + id] ? "Resume download" : "Download & load";
+  btn.textContent = isLoaded ? "Loaded" : (k === "tts" && id === "device") ? "Use" : crashes[k + ":" + id] ? "Try again" : cached[k + ":" + id] ? "Load from device" : partial[k + ":" + id] ? "Resume download" : "Download & load";
   const u = updates[k + ":" + id], row = $("uprow-" + k);
   row.classList.toggle("hide", !u || working[k]);
   if (u) $("upmsg-" + k).textContent = `New version available (${(u.from || "").slice(0, 7)} → ${u.to.slice(0, 7)}). Clicking Update replaces the downloaded files.`;
@@ -605,12 +609,21 @@ function setSlotProgress(k, frac, text){
 }
 async function loadSlot(k){
   const sel = $("sel-" + k), id = sel.value;
+  if (crashes[k + ":" + id] && !loadSlot.force) {
+    if (!confirm("This model closed the page last time (the phone ran out of memory). Try it again? A smaller model or Instant dictation is safer.")) return;
+  }
   if (k === "text" && !navigator.gpu) return gerr("This browser has no WebGPU, which the text and vision models need. Use Chrome or Edge 113+, or Safari 18+.");
   if (k === "vlm" && !navigator.gpu) return gerr("The vision model needs WebGPU.");
   if (!navigator.onLine && !cached[k + ":" + id] && !(k === "tts" && id === "device")) return gerr("You are offline and this model is not on the device yet. Connect once to download it.");
-  guardSet(`loading the ${k === "vlm" ? "vision" : k === "stt" ? "speech" : k === "tts" ? "voice" : "text"} model`);
+  guardSet(`loading the ${k === "vlm" ? "vision" : k === "stt" ? "speech" : k === "tts" ? "voice" : "text"} model`, k, id);
   gerr(""); working[k] = true; if ($("msg-" + k)) $("msg-" + k).style.color = ""; setSlotProgress(k, 0, "Starting…"); refreshSlot(k); renderModelBar();
   try {
+    if (isIOS && (k === "stt" || (k === "tts" && id === "kokoro"))) {
+      if (engine) { await engine.unload(); engine = null; loaded.text = null; }
+      if (vmodel) { vmodel = null; vproc = null; loaded.vlm = null; }
+      renderModelBar(); refreshSlot("text"); refreshSlot("vlm"); syncComposer(); toast("Other models paused to free iPhone memory", 4000);
+      await new Promise(r => setTimeout(r, 400));
+    }
     if (k === "text" && isIOS && vmodel) {
       vmodel = null; vproc = null; loaded.vlm = null; renderModelBar(); refreshSlot("vlm");
       toast("Vision model unloaded to free iPhone memory for text");
@@ -625,6 +638,7 @@ async function loadSlot(k){
     if (sha && (!wasCached || updates[k + ":" + id] || !revs[repo])) { revs[repo] = sha; LS.set("amai2.revs", revs); }
     delete updates[k + ":" + id]; renderUpdateBadge();
     delete failed[k + ":" + id]; LS.set("amai2.failed", failed);
+    if (crashes[k + ":" + id]) { delete crashes[k + ":" + id]; LS.set("amai2.crashes", crashes); }
     selected[k] = id; LS.set("amai2.sel", selected);
     if (k === "text") { LS.set("amai2.lastText", id); LS.set("amai2.noAuto", false); }
     setSlotProgress(k, 1, "Ready");
@@ -1360,10 +1374,13 @@ async function boot(){
   buildSlots(); slotsBuilt = true;
   // If the previous run was closed by the phone mid-task, do not repeat it automatically
   const g = LS.get(GUARD, null); let crashed = null;
-  if (g && Date.now() - g.ts < 30 * 60e3) { crashed = g.what; errLog.push(new Date().toISOString() + " previous run ended while " + g.what); }
+  if (g && Date.now() - g.ts < 30 * 60e3) {
+    crashed = g.what; errLog.push(new Date().toISOString() + " previous run ended while " + g.what);
+    if (g.slot && g.id) { crashes[g.slot + ":" + g.id] = (crashes[g.slot + ":" + g.id] || 0) + 1; LS.set("amai2.crashes", crashes); }
+  }
   guardClear();
   if (crashed) {
-    const c = $("crash"); c.innerHTML = `The app was closed by your phone while <b>${esc(crashed)}</b>, most likely because it ran out of memory. Automatic loading is paused so it does not repeat. Close other apps and tabs, use a smaller text model (SmolLM2 360M or Qwen2.5 0.5B), and load one model at a time.`;
+    const c = $("crash"); c.innerHTML = `The app was closed by your phone while <b>${esc(crashed)}</b>, most likely because it ran out of memory. Automatic loading is paused so it does not repeat. Close other apps and tabs and load one model at a time. For speech, use <b>Instant dictation</b> (no download); for text, a smaller model (SmolLM2 360M or Qwen2.5 0.5B).`;
     c.classList.remove("hide"); LS.set("amai2.noAuto", true);
   }
   // Resume the last text model automatically if it is already on the device
