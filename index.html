@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Airplane Mode AI</title>
-<meta name="description" content="An AI that runs entirely on your device. No server, no API key, no internet needed after a one-time download.">
+<meta name="description" content="Private AI that runs entirely on your device: text, voice and vision. No server, no API key, no internet needed after a one-time download.">
 <meta name="theme-color" content="#0a1020">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -24,7 +24,7 @@ body{background:var(--bg);color:var(--text);font-family:var(--sans);font-size:15
   background-image:radial-gradient(900px 400px at 85% -10%,rgba(106,168,255,.14),transparent 60%),radial-gradient(700px 360px at -10% 110%,rgba(255,176,32,.08),transparent 60%);
   display:flex;flex-direction:column;min-height:100dvh;padding-top:env(safe-area-inset-top)}
 body.offline{background-image:radial-gradient(900px 400px at 85% -10%,rgba(255,176,32,.18),transparent 60%),radial-gradient(700px 360px at -10% 110%,rgba(61,220,151,.08),transparent 60%)}
-header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px 8px;max-width:860px;width:100%;margin:0 auto}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px 6px;max-width:900px;width:100%;margin:0 auto}
 .brand{display:flex;align-items:center;gap:10px}
 .logo{width:34px;height:34px;border-radius:10px;background:var(--panel2);border:1px solid var(--line);display:grid;place-items:center;font-size:18px}
 .brand h1{font-size:16px;font-weight:700;letter-spacing:.2px}
@@ -35,120 +35,243 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px;pa
 .pill.off{color:var(--amber);border-color:rgba(255,176,32,.5);background:rgba(255,176,32,.1)}
 .pill.off i{animation:blink 1.4s infinite}
 @keyframes blink{50%{opacity:.25}}
-main{flex:1;display:flex;flex-direction:column;gap:12px;width:100%;max-width:860px;margin:0 auto;padding:4px 16px 12px;min-height:0}
+
+/* model bar */
+#modelbar{max-width:900px;width:100%;margin:0 auto;padding:0 16px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.mainmodel{display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:6px 12px;cursor:pointer;min-width:0}
+.mainmodel .lbl{font-family:var(--mono);font-size:9.5px;letter-spacing:1px;color:var(--mute);display:block}
+.mainmodel .nm{font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;max-width:60vw}
+.mainmodel .dot{width:9px;height:9px;border-radius:50%;background:var(--mute);flex:none}
+.mainmodel.ready .dot{background:var(--green);box-shadow:0 0 10px var(--green)}
+.mainmodel.working .dot{background:var(--amber);animation:blink .8s infinite}
+.mini{font-size:11.5px;color:var(--mute);border:1px solid var(--line);border-radius:999px;padding:4px 9px;white-space:nowrap}
+.mini.ready{color:var(--text);border-color:rgba(61,220,151,.45)}
+
+main{flex:1;display:flex;flex-direction:column;gap:10px;width:100%;max-width:900px;margin:0 auto;padding:10px 16px 8px;min-height:0}
 .tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
-.tile{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:9px 10px}
-.tile b{display:block;font-family:var(--mono);font-size:10px;letter-spacing:1px;color:var(--mute);font-weight:600}
+.tile{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 10px;cursor:default;min-width:0}
+.tile.click{cursor:pointer}
+.tile b{display:block;font-family:var(--mono);font-size:9.5px;letter-spacing:1px;color:var(--mute);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tile span{display:block;font-family:var(--mono);font-size:16px;font-weight:700;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tile span.good{color:var(--green)} .tile span.warn{color:var(--amber)}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px}
-.card h2{font-size:15px;margin-bottom:4px}
-.card p{color:var(--mute);font-size:13px}
-.steps{display:grid;gap:8px;margin:12px 0}
-.step{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--mute)}
-.step em{font-style:normal;width:22px;height:22px;border-radius:50%;border:1px solid var(--line);display:grid;place-items:center;font-size:11px;font-family:var(--mono);flex:none}
-.step.done{color:var(--text)} .step.done em{background:var(--green);border-color:var(--green);color:#04210f}
-.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-select,button,textarea{font:inherit;color:inherit}
-select{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;flex:1;min-width:200px}
-.btn{background:var(--amber);color:#2a1a00;border:0;border-radius:10px;padding:10px 16px;font-weight:700;cursor:pointer}
-.btn:disabled{opacity:.5;cursor:not-allowed}
-.btn.ghost{background:transparent;color:var(--text);border:1px solid var(--line)}
-.bar{height:8px;background:var(--panel2);border-radius:99px;overflow:hidden;margin-top:12px}
-.bar>div{height:100%;width:0;background:linear-gradient(90deg,var(--amber),var(--green));transition:width .2s}
-#loadmsg{font-family:var(--mono);font-size:11px;color:var(--mute);margin-top:8px;min-height:16px;word-break:break-word}
-.err{color:var(--red);font-size:13px;margin-top:8px}
-#chatwrap{flex:1;display:flex;flex-direction:column;min-height:0;gap:10px}
+.tile small{display:block;font-family:var(--mono);font-size:10px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.good{color:var(--green)} .warn{color:var(--amber)}
+
+#chatwrap{flex:1;display:flex;flex-direction:column;min-height:0;gap:8px}
+.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none;align-items:center}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:12.5px;cursor:pointer;color:var(--mute)}
+.chip.active{border-color:var(--amber);color:var(--amber);background:rgba(255,176,32,.08)}
+.chip.voice.active{border-color:var(--green);color:var(--green);background:rgba(61,220,151,.08)}
 #chat{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding:2px 0 6px;min-height:200px}
 .msg{max-width:92%;padding:10px 13px;border-radius:14px;white-space:pre-wrap;word-wrap:break-word;overflow-wrap:anywhere}
 .msg.user{align-self:flex-end;background:var(--blue);color:#06142e;border-bottom-right-radius:4px}
 .msg.ai{align-self:flex-start;background:var(--panel);border:1px solid var(--line);border-bottom-left-radius:4px}
 .msg code{font-family:var(--mono);font-size:12.5px;background:rgba(255,255,255,.08);padding:1px 5px;border-radius:5px}
-.msg pre{background:#070c19;border:1px solid var(--line);border-radius:10px;padding:10px;overflow-x:auto;margin:6px 0}
+.msg pre{background:#070c19;border:1px solid var(--line);border-radius:10px;padding:10px;overflow-x:auto;margin:6px 0;white-space:pre}
 .msg pre code{background:none;padding:0}
-.msg .meta{display:block;margin-top:6px;font-family:var(--mono);font-size:10.5px;color:var(--mute)}
-.msg .meta.proof{color:var(--green)}
-.empty{margin:auto;text-align:center;color:var(--mute);max-width:420px;padding:20px}
+.msg .who{display:block;font-family:var(--mono);font-size:10.5px;color:var(--mute);margin-bottom:4px}
+.msg .meta{display:block;margin-top:8px;font-family:var(--mono);font-size:10.5px;color:var(--green);white-space:normal}
+.msg .acts{display:flex;gap:6px;margin-top:6px;white-space:normal}
+.msg .acts button{background:transparent;border:1px solid var(--line);color:var(--mute);border-radius:8px;font-size:11.5px;padding:3px 8px;cursor:pointer}
+.msg .acts button:hover{color:var(--text);border-color:var(--mute)}
+.msg .att{display:flex;gap:4px;margin-bottom:6px;flex-wrap:wrap}
+.msg .att img{height:54px;border-radius:6px}
+.empty{margin:auto;text-align:center;color:var(--mute);max-width:440px;padding:20px}
 .empty .big{font-size:42px}
 .empty h3{color:var(--text);font-size:17px;margin:6px 0}
-.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
-.chips::-webkit-scrollbar{display:none}
-.chip{flex:none;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:12.5px;cursor:pointer;color:var(--mute)}
-.chip.active{border-color:var(--amber);color:var(--amber);background:rgba(255,176,32,.08)}
-.composer{display:flex;gap:8px;align-items:flex-end;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:8px}
-.composer textarea{flex:1;background:transparent;border:0;outline:0;resize:none;max-height:140px;padding:6px 8px;line-height:1.4}
-.composer .btn{padding:10px 14px}
-footer{text-align:center;color:var(--mute);font-size:11px;padding:8px 16px calc(12px + env(safe-area-inset-bottom));max-width:860px;margin:0 auto;width:100%}
-footer a{color:var(--mute)}
+
+#preview{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+#preview .th{position:relative}
+#preview img{height:54px;border-radius:8px;border:1px solid var(--line);display:block}
+#preview .th i{position:absolute;bottom:2px;left:3px;font:600 9px var(--mono);background:rgba(0,0,0,.65);padding:0 4px;border-radius:4px;font-style:normal}
+#preview .x{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:12px;color:var(--mute);cursor:pointer}
+.composer{display:flex;gap:6px;align-items:flex-end;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:8px}
+.composer textarea{flex:1;background:transparent;border:0;outline:0;resize:none;max-height:140px;padding:6px 6px;line-height:1.4;min-width:0}
+.ib{flex:none;width:38px;height:38px;border-radius:10px;background:var(--panel2);border:1px solid var(--line);cursor:pointer;font-size:17px;display:grid;place-items:center;color:var(--text)}
+.ib.rec{background:var(--red);border-color:var(--red);animation:blink 1s infinite}
+select,button,textarea,input{font:inherit;color:inherit}
+select,input[type=text]{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:9px 10px;min-width:0}
+.btn{background:var(--amber);color:#2a1a00;border:0;border-radius:10px;padding:10px 16px;font-weight:700;cursor:pointer}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn.ghost{background:transparent;color:var(--text);border:1px solid var(--line);font-weight:500}
+.btn.sm{padding:6px 12px;font-size:12.5px}
+.toolbar{display:flex;gap:6px;flex-wrap:wrap}
 .hide{display:none!important}
 .tip{background:rgba(255,176,32,.1);border:1px dashed rgba(255,176,32,.5);color:var(--amber);border-radius:12px;padding:9px 12px;font-size:13px}
-@media(max-width:520px){.tiles{grid-template-columns:repeat(2,1fr)}.brand small{display:none}}
+.err{color:var(--red);font-size:13px;margin:6px 0}
+footer{text-align:center;color:var(--mute);font-size:11px;padding:6px 16px calc(12px + env(safe-area-inset-bottom));max-width:900px;margin:0 auto;width:100%}
+
+/* dialogs */
+dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:18px;padding:0;width:min(640px,94vw);max-height:90dvh;margin:auto}
+dialog::backdrop{background:rgba(3,6,14,.72)}
+.dh{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--panel);z-index:2}
+.dh h2{font-size:16px}
+.db{padding:14px 16px 16px;overflow-y:auto;max-height:calc(90dvh - 56px)}
+.db p.note{color:var(--mute);font-size:12.5px;margin-bottom:10px}
+.steps{display:grid;gap:6px;margin:0 0 12px}
+.step{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--mute)}
+.step em{font-style:normal;width:22px;height:22px;border-radius:50%;border:1px solid var(--line);display:grid;place-items:center;font-size:11px;font-family:var(--mono);flex:none}
+.step.done{color:var(--text)} .step.done em{background:var(--green);border-color:var(--green);color:#04210f}
+.slot{border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px;background:var(--panel2)}
+.slot h3{font-size:14px;display:flex;justify-content:space-between;gap:8px}
+.slot h3 span{font-family:var(--mono);font-size:10.5px;color:var(--mute);font-weight:500}
+.slot h3 span.ready{color:var(--green)}
+.slot p{font-size:12px;color:var(--mute);margin:2px 0 8px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row select{flex:1;min-width:150px}
+.bar{height:6px;background:var(--panel);border-radius:99px;overflow:hidden;margin-top:8px}
+.bar>div{height:100%;width:0;background:linear-gradient(90deg,var(--amber),var(--green));transition:width .2s}
+.sm-msg{font-family:var(--mono);font-size:10.5px;color:var(--mute);margin-top:5px;min-height:14px;word-break:break-word}
+.grid2{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.kv{display:grid;grid-template-columns:1fr auto auto auto;gap:4px 12px;font-size:13px;font-family:var(--mono)}
+.kv .h{color:var(--mute);font-size:10.5px;letter-spacing:.8px}
+.kv .n{text-align:right}
+.sec{font-family:var(--mono);font-size:10.5px;letter-spacing:1px;color:var(--mute);margin:14px 0 6px}
+.daybar{display:grid;grid-template-columns:78px 1fr 70px;gap:8px;align-items:center;font-family:var(--mono);font-size:11px;margin:3px 0}
+.daybar div.b{height:8px;border-radius:4px;background:var(--panel2);overflow:hidden}
+.daybar div.b i{display:block;height:100%;background:var(--blue)}
+#toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--text);color:#0a1020;padding:9px 16px;border-radius:999px;font-size:13px;font-weight:600;z-index:99;max-width:90vw;text-align:center}
+@media(max-width:560px){.tiles{grid-template-columns:repeat(2,1fr)}.brand small{display:none}.mainmodel .nm{max-width:48vw}}
 </style>
 </head>
 <body>
 <header>
   <div class="brand">
     <div class="logo">✈️</div>
-    <div><h1>Airplane Mode AI</h1><small>Private AI · runs on your device</small></div>
+    <div><h1>Airplane Mode AI</h1><small>Private AI · text, voice &amp; vision on your device</small></div>
   </div>
   <div id="pill" class="pill on"><i></i><span id="pilltxt">ONLINE</span></div>
 </header>
 
+<div id="modelbar"></div>
+
 <main>
   <section class="tiles" aria-label="Status">
-    <div class="tile"><b>LINK</b><span id="tLink" class="good">ONLINE</span></div>
-    <div class="tile"><b>NET CALLS · LAST ANSWER</b><span id="tNet">—</span></div>
-    <div class="tile"><b>SPEED</b><span id="tSpeed">—</span></div>
-    <div class="tile"><b>STORED ON DEVICE</b><span id="tStore">—</span></div>
+    <div class="tile"><b>LINK</b><span id="tLink" class="good">ONLINE</span><small id="tLinkSub">&nbsp;</small></div>
+    <div class="tile"><b>NET CALLS · LAST ANSWER</b><span id="tNet">—</span><small id="tNetSub">&nbsp;</small></div>
+    <div class="tile"><b>SPEED</b><span id="tSpeed">—</span><small id="tSpeedSub">&nbsp;</small></div>
+    <div class="tile click" id="tileTok" title="Open usage details"><b>TOKENS · THIS SESSION</b><span id="tTok">0</span><small id="tTokSub">all-time 0</small></div>
   </section>
 
-  <section id="setup" class="card">
-    <h2>Get your on-device brain ready</h2>
-    <p>One-time download. After that, the model lives in your browser and answers with zero internet.</p>
-    <div class="steps">
-      <div class="step" id="s1"><em>1</em><span>App saved for offline use</span></div>
-      <div class="step" id="s2"><em>2</em><span>AI model downloaded to this device</span></div>
-      <div class="step" id="s3"><em>3</em><span>Switch on airplane mode and ask anything</span></div>
-    </div>
-    <div class="row">
-      <select id="model" aria-label="Model"></select>
-      <button id="load" class="btn" disabled>Load model</button>
-    </div>
-    <div class="bar"><div id="barfill"></div></div>
-    <div id="loadmsg"></div>
-    <div id="err" class="err hide"></div>
-    <p id="device" style="margin-top:10px;font-family:var(--mono);font-size:11px"></p>
-  </section>
-
-  <section id="chatwrap" class="hide">
-    <div id="tip" class="tip hide">✈️ Model is ready. Turn off Wi-Fi and mobile data now, then ask a question.</div>
+  <section id="chatwrap">
+    <div id="tip" class="tip hide">✈️ Ready. Turn off Wi-Fi and mobile data, then ask a question. Everything runs on this device.</div>
     <div class="chips" id="modes" role="tablist" aria-label="Mode"></div>
     <div id="chat" aria-live="polite"></div>
+    <div id="preview" class="hide"></div>
     <div class="composer">
+      <button class="ib" id="attachBtn" title="Attach image or video (needs the vision model)">📎</button>
+      <button class="ib" id="micBtn" title="Speak (needs the speech model)">🎙</button>
       <textarea id="input" rows="1" placeholder="Ask anything…"></textarea>
-      <button id="stop" class="btn ghost hide" title="Stop">■</button>
+      <button id="stop" class="ib hide" title="Stop">■</button>
       <button id="send" class="btn">Send</button>
     </div>
-    <div class="row" style="justify-content:space-between">
-      <button id="clear" class="btn ghost" style="padding:6px 12px;font-size:12px">Clear chat</button>
-      <button id="install" class="btn ghost hide" style="padding:6px 12px;font-size:12px">Install app</button>
+    <input type="file" id="file" accept="image/*,video/*" class="hide">
+    <div class="toolbar">
+      <button class="btn ghost sm" id="bModels">🧩 Models<span id="updDot" class="hide" style="color:var(--amber)"> ●</span></button>
+      <button class="btn ghost sm" id="bExport">⤓ Export</button>
+      <button class="btn ghost sm" id="bUsage">📊 Usage</button>
+      <button class="btn ghost sm" id="bClear">Clear chat</button>
+      <button class="btn ghost sm hide" id="bInstall">Install app</button>
     </div>
   </section>
 </main>
 
 <footer>
-  Nothing you type leaves this device. Model weights are cached in your browser; no server, no API key.<br>
+  Nothing you type, say or show leaves this device. Model files are cached in your browser; no server, no API key.<br>
   Designed &amp; Architected by Krishnamurthy Kandregula · Made by Claude
 </footer>
 
-<script type="module">
-const WEBLLM_URL = "https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.89/+esm";
+<!-- MODELS -->
+<dialog id="dModels">
+  <div class="dh"><h2>🧩 On-device models</h2><button class="btn ghost sm" data-close>Close</button></div>
+  <div class="db">
+    <div class="steps">
+      <div class="step" id="s1"><em>1</em><span>App saved for offline use</span></div>
+      <div class="step" id="s2"><em>2</em><span>Text model downloaded to this device</span></div>
+      <div class="step" id="s3"><em>3</em><span>Switch on airplane mode and ask anything</span></div>
+    </div>
+    <div id="deviceInfo" class="sm-msg" style="margin-bottom:8px"></div>
+    <div id="globalErr" class="err hide"></div>
+    <div class="slot" id="updbar">
+      <h3><b>⬆ Updates</b><span id="updState">not checked</span></h3>
+      <p>Checks Hugging Face for newer versions of the models on this device, and for newer engine versions. Needs internet.</p>
+      <div class="row"><button class="btn sm" id="bCheck">Check for updates</button><span class="sm-msg" id="updMsg" style="margin:0"></span></div>
+    </div>
+    <div id="slots"></div>
+    <div class="slot" id="engines">
+      <h3><b>⚙ Engines &amp; app</b><span id="appVer"></span></h3>
+      <p>The code that runs the models. Newer engines can add newer models to the text list.</p>
+      <div class="row" style="justify-content:space-between"><span class="sm-msg" id="engApp" style="margin:0">App</span><button class="btn ghost sm" id="bApp">Check app update</button></div>
+      <div class="row" style="justify-content:space-between;margin-top:8px"><span class="sm-msg" id="engLlm" style="margin:0"></span><button class="btn ghost sm hide" id="bEngLlm">Update</button></div>
+      <div class="row" style="justify-content:space-between;margin-top:8px"><span class="sm-msg" id="engTf" style="margin:0"></span><button class="btn ghost sm hide" id="bEngTf">Update</button></div>
+      <div class="row" style="margin-top:8px"><button class="btn ghost sm hide" id="bRevert">Revert engines to tested versions</button></div>
+    </div>
+    <p class="note">Each model downloads once, then works offline. Load only what you need: every loaded model uses device memory. Text, voice and vision models are separate downloads.</p>
+  </div>
+</dialog>
 
-const PREFERRED = [
-  { id: "SmolLM2-360M-Instruct-q4f16_1-MLC",  label: "Tiny · SmolLM2 360M (fastest)" },
-  { id: "Qwen2.5-0.5B-Instruct-q4f16_1-MLC",  label: "Light · Qwen2.5 0.5B" },
-  { id: "Llama-3.2-1B-Instruct-q4f16_1-MLC",  label: "Balanced · Llama 3.2 1B" },
-  { id: "Qwen2.5-1.5B-Instruct-q4f16_1-MLC",  label: "Smarter · Qwen2.5 1.5B" },
+<!-- EXPORT -->
+<dialog id="dExport">
+  <div class="dh"><h2>⤓ Export questions &amp; answers</h2><button class="btn ghost sm" data-close>Close</button></div>
+  <div class="db">
+    <p class="note">Choose what to export, then a format. Each export includes the question, the answer, the model used, tokens and whether it was answered offline.</p>
+    <div class="row" style="margin-bottom:12px">
+      <select id="exScope" style="flex:1">
+        <option value="session">This session only</option>
+        <option value="all">All saved history</option>
+        <option value="last">Last question &amp; answer</option>
+      </select>
+    </div>
+    <div id="exInfo" class="sm-msg" style="margin-bottom:10px"></div>
+    <div class="grid2">
+      <button class="btn" data-fmt="md">Markdown (.md)</button>
+      <button class="btn" data-fmt="pdf">PDF (print → Save as PDF)</button>
+      <button class="btn ghost" data-fmt="txt">Plain text (.txt)</button>
+      <button class="btn ghost" data-fmt="json">JSON (.json)</button>
+      <button class="btn ghost" data-fmt="csv">Spreadsheet (.csv)</button>
+      <button class="btn ghost" data-fmt="copy">Copy as Markdown</button>
+    </div>
+  </div>
+</dialog>
+
+<!-- USAGE -->
+<dialog id="dUsage">
+  <div class="dh"><h2>📊 Token usage</h2><button class="btn ghost sm" data-close>Close</button></div>
+  <div class="db" id="usageBody"></div>
+</dialog>
+
+<div id="toast" class="hide"></div>
+
+<script type="module">
+/* ============================================================
+   CONFIG
+   ============================================================ */
+const APP_VERSION = "2.1";
+const DEF_LIBS = { webllm: "0.2.89", tf: "3.7.6" };      // versions this app was tested with
+let WEBLLM_URL, TF_DIST, TF_URL;                          // set by applyLibs() from DEF_LIBS or a user update
+const KOKORO_URL = "https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/dist/kokoro.web.js";
+const KOKORO_WASM_DIST = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1/dist/"; // version bundled inside kokoro-js
+const KOKORO_ID = "onnx-community/Kokoro-82M-v1.0-ONNX";
+const ORT_FILES = ["ort-wasm-simd-threaded.jsep.mjs", "ort-wasm-simd-threaded.jsep.wasm"];
+
+const TEXT_MODELS = [
+  { id: "SmolLM2-360M-Instruct-q4f16_1-MLC", name: "SmolLM2 360M",  label: "Tiny · SmolLM2 360M (fastest)" },
+  { id: "Qwen2.5-0.5B-Instruct-q4f16_1-MLC", name: "Qwen2.5 0.5B",  label: "Light · Qwen2.5 0.5B" },
+  { id: "Llama-3.2-1B-Instruct-q4f16_1-MLC", name: "Llama 3.2 1B",  label: "Balanced · Llama 3.2 1B (distilled from Llama 3.1)" },
+  { id: "Qwen2.5-1.5B-Instruct-q4f16_1-MLC", name: "Qwen2.5 1.5B",  label: "Smarter · Qwen2.5 1.5B" },
+];
+const STT_MODELS = [
+  { id: "Xenova/whisper-tiny.en", name: "Whisper Tiny (EN)",  label: "Whisper Tiny · English (~40 MB)", en: true },
+  { id: "Xenova/whisper-base",    name: "Whisper Base",       label: "Whisper Base · multilingual, incl. Telugu & Hindi (~80 MB)", en: false },
+];
+const TTS_MODELS = [
+  { id: "device", name: "Device voice", label: "Device voice · built-in, no download, many languages" },
+  { id: "kokoro", name: "Kokoro 82M",   label: "Kokoro 82M · neural English voice (~90 MB)" },
+];
+const KOKORO_VOICES = [["af_heart","Heart (US, F)"],["af_bella","Bella (US, F)"],["am_michael","Michael (US, M)"],["bf_emma","Emma (UK, F)"],["bm_george","George (UK, M)"]];
+const VLM_MODELS = [
+  { id: "HuggingFaceTB/SmolVLM-256M-Instruct", name: "SmolVLM 256M", label: "SmolVLM 256M · image & video, smallest (~200 MB)" },
+  { id: "HuggingFaceTB/SmolVLM-500M-Instruct", name: "SmolVLM 500M", label: "SmolVLM 500M · image & video, sharper (~400 MB)" },
 ];
 
 const MODES = {
@@ -159,16 +282,21 @@ const MODES = {
   code:   { name: "💻 Code",      sys: "You are a concise coding assistant. Give working code in fenced blocks and a one-line explanation.", ph: "Write a JavaScript function to debounce" },
 };
 
+/* ============================================================
+   HELPERS
+   ============================================================ */
 const $ = id => document.getElementById(id);
-const el = { pill:$("pill"), pilltxt:$("pilltxt"), tLink:$("tLink"), tNet:$("tNet"), tSpeed:$("tSpeed"), tStore:$("tStore"),
-  setup:$("setup"), model:$("model"), load:$("load"), bar:$("barfill"), loadmsg:$("loadmsg"), err:$("err"), device:$("device"),
-  chatwrap:$("chatwrap"), tip:$("tip"), modes:$("modes"), chat:$("chat"), input:$("input"), send:$("send"), stop:$("stop"),
-  clear:$("clear"), install:$("install"), s1:$("s1"), s2:$("s2"), s3:$("s3") };
-
-let webllm = null, engine = null, busy = false, mode = "tutor", history = [], cachedMap = {};
-
-/* ---------- helpers ---------- */
-const esc = s => s.replace(/[&<>"]/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[c]));
+const LS = {
+  get(k, d){ try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch(e){ return d; } },
+  set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} }
+};
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[c]));
+const fmtMB = b => b > 1e9 ? (b/1e9).toFixed(1) + " GB" : Math.round(b/1e6) + " MB";
+const fmtN = n => (n || 0).toLocaleString("en-IN");
+const pad = n => String(n).padStart(2, "0");
+const stamp = (d = new Date()) => `${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}`;
+const dayKey = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const timeStr = ts => new Date(ts).toLocaleString("en-IN", { day:"2-digit", month:"short", hour:"2-digit", minute:"2-digit" });
 function md(s){
   s = esc(s);
   s = s.replace(/```(\w*)\n?([\s\S]*?)```/g, (m,l,c) => `<pre><code>${c.replace(/\n$/,"")}</code></pre>`);
@@ -177,179 +305,789 @@ function md(s){
   s = s.replace(/^\s*[-*]\s+/gm, "• ");
   return s;
 }
-function showErr(m){ el.err.textContent = m; el.err.classList.remove("hide"); }
-function fmtMB(b){ return b > 1e9 ? (b/1e9).toFixed(1)+" GB" : Math.round(b/1e6)+" MB"; }
-const save = () => { try { localStorage.setItem("amai.history", JSON.stringify(history.slice(-40))); localStorage.setItem("amai.mode", mode); } catch(e){} };
+const plain = s => s.replace(/```[\s\S]*?```/g, " code block ").replace(/[*`#_>]/g, "").replace(/\s+/g, " ").trim();
+let toastT;
+function toast(m){ const t = $("toast"); t.textContent = m; t.classList.remove("hide"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.add("hide"), 2600); }
+function download(name, text, type){
+  const url = URL.createObjectURL(new Blob([text], { type: type + ";charset=utf-8" }));
+  const a = document.createElement("a"); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+const netCount = () => performance.getEntriesByType("resource").length;
+let libs = { ...DEF_LIBS, ...LS.get("amai2.libs", {}) };
+function applyLibs(){
+  WEBLLM_URL = `https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@${libs.webllm}/+esm`;
+  TF_DIST = `https://cdn.jsdelivr.net/npm/@huggingface/transformers@${libs.tf}/dist/`;
+  TF_URL = TF_DIST + "transformers.min.js";
+}
+applyLibs();
+const stripThink = s => s.replace(/<think>[\s\S]*?<\/think>\s*/g, "").replace(/<think>[\s\S]*$/, "");
+const revs = LS.get("amai2.revs", {});                   // repo -> commit sha we downloaded
+const updates = {};                                       // "slot:id" -> {from,to}
+let engineLatest = {};                                    // latest engine versions found online
 
-/* ---------- connectivity ---------- */
+/* ============================================================
+   STATE
+   ============================================================ */
+let webllm = null, tf = null, ko = null;
+let engine = null, asr = null, tts = null, vproc = null, vmodel = null;
+const loaded = { text: null, stt: null, tts: LS.get("amai2.ttsKind", "device") === "device" ? "Device voice" : null, vlm: null };      // display names of loaded models
+const working = { text: false, stt: false, tts: false, vlm: false };
+const selected = LS.get("amai2.sel", {});                              // last selected id per slot
+let sttIsEn = true, ttsKind = LS.get("amai2.ttsKind", "device"), kokoroVoice = LS.get("amai2.kvoice", "af_heart");
+let mode = LS.get("amai2.mode", "tutor"); if (!MODES[mode]) mode = "tutor";
+let history = LS.get("amai2.history", []);
+let voiceMode = LS.get("amai2.voiceMode", false);
+let busy = false, attach = null, interruptVision = null;
+const cached = {};                                                      // cached["slot:id"] = bool
+
+/* ---------- usage ---------- */
+const usage = LS.get("amai2.usage", { total:{in:0,out:0,n:0}, byModel:{}, byDay:{}, sessions:[] });
+const session = { id: Date.now(), start: Date.now(), in:0, out:0, n:0, byModel:{} };
+function recordUsage(model, tin, tout){
+  session.in += tin; session.out += tout; session.n++;
+  (session.byModel[model] ||= {in:0,out:0,n:0}); const sm = session.byModel[model]; sm.in += tin; sm.out += tout; sm.n++;
+  usage.total.in += tin; usage.total.out += tout; usage.total.n++;
+  (usage.byModel[model] ||= {in:0,out:0,n:0}); const um = usage.byModel[model]; um.in += tin; um.out += tout; um.n++;
+  const dk = dayKey(); (usage.byDay[dk] ||= {in:0,out:0,n:0}); const ud = usage.byDay[dk]; ud.in += tin; ud.out += tout; ud.n++;
+  const keys = Object.keys(usage.byDay).sort(); while (keys.length > 120) delete usage.byDay[keys.shift()];
+  const i = usage.sessions.findIndex(s => s.id === session.id);
+  const row = { id: session.id, start: session.start, in: session.in, out: session.out, n: session.n };
+  if (i >= 0) usage.sessions[i] = row; else usage.sessions.push(row);
+  if (usage.sessions.length > 60) usage.sessions.shift();
+  LS.set("amai2.usage", usage); renderTokenTile();
+}
+function renderTokenTile(){
+  $("tTok").textContent = fmtN(session.in + session.out);
+  $("tTokSub").textContent = `in ${fmtN(session.in)} · out ${fmtN(session.out)} · all-time ${fmtN(usage.total.in + usage.total.out)}`;
+}
+
+/* ============================================================
+   CONNECTIVITY, STORAGE, SERVICE WORKER
+   ============================================================ */
 function setLink(){
   const on = navigator.onLine;
   document.body.classList.toggle("offline", !on);
-  el.pill.className = "pill " + (on ? "on" : "off");
-  el.pilltxt.textContent = on ? "ONLINE" : "✈ AIRPLANE MODE";
-  el.tLink.textContent = on ? "ONLINE" : "OFFLINE";
-  el.tLink.className = on ? "good" : "warn";
+  $("pill").className = "pill " + (on ? "on" : "off");
+  $("pilltxt").textContent = on ? "ONLINE" : "✈ AIRPLANE MODE";
+  $("tLink").textContent = on ? "ONLINE" : "OFFLINE"; $("tLink").className = on ? "good" : "warn";
   updateSteps();
 }
 addEventListener("online", setLink); addEventListener("offline", setLink);
-
 async function updateStorage(){
-  try { const e = await navigator.storage.estimate(); el.tStore.textContent = fmtMB(e.usage || 0); } catch(e){ el.tStore.textContent = "n/a"; }
+  try { const e = await navigator.storage.estimate(); $("tLinkSub").textContent = "stored " + fmtMB(e.usage || 0); } catch(e){}
 }
-
 function updateSteps(){
   const swOk = !!(navigator.serviceWorker && navigator.serviceWorker.controller);
-  const modelOk = Object.values(cachedMap).some(Boolean) || !!engine;
-  el.s1.classList.toggle("done", swOk);
-  el.s2.classList.toggle("done", modelOk);
-  el.s3.classList.toggle("done", modelOk && !navigator.onLine);
+  const modelOk = !!loaded.text || Object.keys(cached).some(k => k.startsWith("text:") && cached[k]);
+  $("s1").classList.toggle("done", swOk);
+  $("s2").classList.toggle("done", modelOk);
+  $("s3").classList.toggle("done", modelOk && !navigator.onLine);
 }
-
-/* ---------- service worker ---------- */
-if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
-  navigator.serviceWorker.register("sw.js").then(() => navigator.serviceWorker.ready).then(updateSteps).catch(()=>{});
-  navigator.serviceWorker.addEventListener("controllerchange", () => { updateSteps(); warmCache(); });
+async function warmUrls(urls){
+  if (!navigator.serviceWorker || !navigator.serviceWorker.controller) return;
+  await Promise.all(urls.map(u => fetch(u, { mode:"cors" }).catch(() => {})));
 }
 async function warmCache(){
-  // Re-request the library files through the service worker so they are stored for offline use.
-  if (!navigator.serviceWorker || !navigator.serviceWorker.controller) return;
   const urls = [...new Set(performance.getEntriesByType("resource").map(e => e.name).filter(u => u.startsWith("https://cdn.jsdelivr.net/")))];
-  await Promise.all(urls.map(u => fetch(u, { mode:"cors" }).catch(()=>{})));
+  await warmUrls(urls);
 }
-
-/* ---------- install ---------- */
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+  navigator.serviceWorker.register("sw.js").then(() => navigator.serviceWorker.ready).then(updateSteps).catch(() => {});
+  const hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener("controllerchange", () => { updateSteps(); warmCache(); if (hadController) { appUpdated = true; toast("App updated. Open Models → Engines & app to reload."); } });
+}
 let deferredPrompt = null;
-addEventListener("beforeinstallprompt", e => { e.preventDefault(); deferredPrompt = e; el.install.classList.remove("hide"); });
-el.install.onclick = async () => { if (!deferredPrompt) return; deferredPrompt.prompt(); await deferredPrompt.userChoice; deferredPrompt = null; el.install.classList.add("hide"); };
+addEventListener("beforeinstallprompt", e => { e.preventDefault(); deferredPrompt = e; $("bInstall").classList.remove("hide"); });
+$("bInstall").onclick = async () => { if (!deferredPrompt) return; deferredPrompt.prompt(); await deferredPrompt.userChoice; deferredPrompt = null; $("bInstall").classList.add("hide"); };
 
-/* ---------- boot ---------- */
-async function boot(){
-  setLink(); updateStorage();
-  try { history = JSON.parse(localStorage.getItem("amai.history") || "[]"); mode = localStorage.getItem("amai.mode") || "tutor"; } catch(e){}
-  if (!MODES[mode]) mode = "tutor";
-
-  if (!navigator.gpu) {
-    showErr("This browser has no WebGPU, which on-device AI needs. Use Chrome or Edge 113+ on desktop or Android, or Safari 18+ on recent iPhones and Macs.");
-    el.load.disabled = true; return;
+/* ============================================================
+   MODEL BAR (active model names at the top)
+   ============================================================ */
+function renderModelBar(){
+  const bar = $("modelbar"); bar.innerHTML = "";
+  const main = document.createElement("div");
+  main.className = "mainmodel " + (working.text ? "working" : loaded.text ? "ready" : "");
+  main.innerHTML = `<i class="dot"></i><div><span class="lbl">${working.text ? "LOADING…" : "ACTIVE MODEL · TEXT"}</span><span class="nm">${esc(loaded.text || "No model loaded · tap to choose")}</span></div>`;
+  main.onclick = openModels; bar.appendChild(main);
+  const extras = [["stt","🎙"],["tts","🔊"],["vlm","👁"]];
+  for (const [k, ic] of extras) {
+    const m = document.createElement("span");
+    const name = k === "tts" && ttsKind === "device" ? "Device voice" : loaded[k];
+    m.className = "mini" + (loaded[k] || (k === "tts" && ttsKind === "device") ? " ready" : "");
+    m.textContent = `${ic} ${name || "off"}`; m.onclick = openModels; bar.appendChild(m);
   }
-  try {
-    const ad = await navigator.gpu.requestAdapter();
-    if (ad) { const i = ad.info || {}; el.device.textContent = "GPU: " + ([i.vendor, i.architecture, i.description].filter(Boolean).join(" ") || "WebGPU ready"); }
-    else { showErr("WebGPU is present but no GPU adapter was found."); el.load.disabled = true; return; }
-  } catch(e){}
-
-  try { webllm = await import(WEBLLM_URL); }
-  catch(e){ showErr("Could not load the AI library. Connect once to the internet, open this page, then retry."); return; }
-  warmCache();
-
-  const list = webllm.prebuiltAppConfig.model_list;
-  const opts = PREFERRED.filter(p => list.some(m => m.model_id === p.id));
-  for (const p of opts) {
-    const rec = list.find(m => m.model_id === p.id);
-    try { cachedMap[p.id] = await webllm.hasModelInCache(p.id); } catch(e){ cachedMap[p.id] = false; }
-    const o = document.createElement("option");
-    o.value = p.id;
-    o.textContent = p.label + (rec.vram_required_MB ? ` · ~${Math.round(rec.vram_required_MB)} MB GPU` : "") + (cachedMap[p.id] ? " · ✓ on device" : "");
-    el.model.appendChild(o);
-  }
-  if (!opts.length) { showErr("No supported models found in this web-llm version."); return; }
-  el.model.value = (opts.find(o => cachedMap[o.id]) || opts[1] || opts[0]).id;
-  el.load.disabled = false;
-  syncLoadBtn(); updateSteps();
 }
-function syncLoadBtn(){ el.load.textContent = cachedMap[el.model.value] ? "Load from device" : "Download & load"; }
-el.model.onchange = syncLoadBtn;
 
-/* ---------- load model ---------- */
-el.load.onclick = async () => {
-  el.load.disabled = true; el.model.disabled = true; el.err.classList.add("hide");
-  const id = el.model.value;
+/* ============================================================
+   LOADERS
+   ============================================================ */
+function progressFor(slot){
+  const files = {};
+  return p => {
+    if (p && p.status === "progress" && p.file) {
+      files[p.file] = { l: p.loaded || 0, t: p.total || 0 };
+      let L = 0, T = 0; for (const f in files) { L += files[f].l; T += files[f].t; }
+      setSlotProgress(slot, T ? L / T : 0, `Downloading ${Object.keys(files).length} file(s) · ${fmtMB(L)} / ${fmtMB(T)}`);
+    } else if (p && p.status === "ready") setSlotProgress(slot, 1, "Starting…");
+  };
+}
+async function getTF(){
+  if (tf) return tf;
+  tf = await import(TF_URL);
+  tf.env.allowLocalModels = false;
+  tf.env.backends.onnx.wasm.wasmPaths = TF_DIST;
+  warmUrls(ORT_FILES.map(f => TF_DIST + f));   // store the runtime for offline use
+  return tf;
+}
+async function isCached(slot, id){
+  const key = slot + ":" + id;
   try {
-    if (engine) { await engine.unload(); engine = null; }
-    engine = await webllm.CreateMLCEngine(id, {
-      initProgressCallback: r => { el.bar.style.width = Math.round((r.progress || 0) * 100) + "%"; el.loadmsg.textContent = r.text || ""; }
-    });
-    cachedMap[id] = true;
-    try { await navigator.storage.persist(); } catch(e){}
-    el.bar.style.width = "100%";
-    enterChat();
-  } catch (e) {
-    engine = null;
-    showErr("Could not load the model: " + (e && e.message ? e.message : e) + (navigator.onLine ? "" : " (You are offline and this model is not downloaded yet.)"));
-    el.load.disabled = false; el.model.disabled = false;
-  }
-  updateStorage(); updateSteps();
+    if (slot === "text") cached[key] = await webllm.hasModelInCache(id);
+    else if (slot === "tts" && id === "device") cached[key] = true;
+    else {
+      const needle = slot === "tts" ? "Kokoro-82M" : id;
+      const c = await caches.open("transformers-cache"); const keys = await c.keys();
+      cached[key] = keys.some(r => r.url.includes(needle));
+    }
+  } catch(e){ cached[key] = false; }
+  return cached[key];
+}
+
+const LOADERS = {
+  async text(id){
+    if (!webllm) throw new Error("The text library is not loaded yet. Connect once and reload.");
+    if (engine) { await engine.unload(); engine = null; loaded.text = null; }
+    const p = progressFor("text");
+    engine = await webllm.CreateMLCEngine(id, { initProgressCallback: r => setSlotProgress("text", r.progress || 0, r.text || "") });
+    loaded.text = (availableText.find(m => m.id === id) || TEXT_MODELS.find(m => m.id === id) || { name: id }).name;
+  },
+  async stt(id){
+    const T = await getTF(); const meta = STT_MODELS.find(m => m.id === id);
+    asr = null; sttIsEn = !!meta.en;
+    asr = await T.pipeline("automatic-speech-recognition", id, { progress_callback: progressFor("stt") });
+    loaded.stt = meta.name;
+  },
+  async tts(id){
+    ttsKind = id; LS.set("amai2.ttsKind", id);
+    if (id === "device") { tts = null; loaded.tts = "Device voice"; return; }
+    ko = ko || await import(KOKORO_URL);
+    warmUrls(ORT_FILES.map(f => KOKORO_WASM_DIST + f));
+    tts = await ko.KokoroTTS.from_pretrained(KOKORO_ID, { dtype: "q8", device: "wasm", progress_callback: progressFor("tts") });
+    loaded.tts = "Kokoro 82M";
+  },
+  async vlm(id){
+    const T = await getTF(); const meta = VLM_MODELS.find(m => m.id === id);
+    vproc = null; vmodel = null;
+    vproc = await T.AutoProcessor.from_pretrained(id, { progress_callback: progressFor("vlm") });
+    try {
+      vmodel = await T.AutoModelForVision2Seq.from_pretrained(id, { dtype: { embed_tokens:"fp16", vision_encoder:"q4", decoder_model_merged:"q4" }, device: "webgpu", progress_callback: progressFor("vlm") });
+    } catch (e) {
+      vmodel = await T.AutoModelForVision2Seq.from_pretrained(id, { dtype: { embed_tokens:"fp32", vision_encoder:"fp32", decoder_model_merged:"q4" }, device: "webgpu", progress_callback: progressFor("vlm") });
+    }
+    loaded.vlm = meta.name;
+  },
 };
 
-/* ---------- chat ---------- */
-function enterChat(){
-  el.setup.classList.add("hide"); el.chatwrap.classList.remove("hide");
-  if (navigator.onLine) el.tip.classList.remove("hide");
-  renderModes(); renderChat(); el.input.focus();
+/* ============================================================
+   MODELS DIALOG
+   ============================================================ */
+const SLOTS = {
+  text: { icon:"🧠", title:"Text model", desc:"Answers your questions. Required for chat.", list: () => availableText },
+  stt:  { icon:"🎙", title:"Ears · speech to text", desc:"Turns your voice into text (Whisper).", list: () => STT_MODELS },
+  tts:  { icon:"🔊", title:"Voice · text to speech", desc:"Reads answers aloud.", list: () => TTS_MODELS },
+  vlm:  { icon:"👁", title:"Eyes · image & video", desc:"Describes photos and short videos (SmolVLM). Video is read as a few sampled frames.", list: () => VLM_MODELS },
+};
+let availableText = TEXT_MODELS;
+const textRepo = {};                                      // text model id -> HF repo path
+function repoOf(k, id){
+  if (k === "text") return textRepo[id] || ("mlc-ai/" + id);
+  if (k === "tts") return KOKORO_ID;
+  return id;
 }
-function renderModes(){
-  el.modes.innerHTML = "";
-  for (const [k,m] of Object.entries(MODES)) {
-    const b = document.createElement("button");
-    b.className = "chip" + (k === mode ? " active" : ""); b.textContent = m.name;
-    b.onclick = () => { mode = k; save(); renderModes(); el.input.placeholder = MODES[k].ph; renderChat(); };
-    el.modes.appendChild(b);
+function buildSlots(){
+  const root = $("slots"); root.innerHTML = "";
+  for (const [k, s] of Object.entries(SLOTS)) {
+    const d = document.createElement("div"); d.className = "slot"; d.id = "slot-" + k;
+    d.innerHTML = `<h3><b>${s.icon} ${s.title}</b><span id="st-${k}">not loaded</span></h3><p>${s.desc}</p>
+      <div class="row"><select id="sel-${k}"></select><button class="btn sm" id="ld-${k}">Load</button></div>
+      <div class="row hide" id="uprow-${k}" style="margin-top:8px"><span class="sm-msg" id="upmsg-${k}" style="margin:0;flex:1"></span><button class="btn sm" id="up-${k}">⬆ Update to latest</button></div>
+      <div class="row" id="extra-${k}" style="margin-top:8px"></div>
+      <div class="bar"><div id="bar-${k}"></div></div><div class="sm-msg" id="msg-${k}"></div>`;
+    root.appendChild(d);
+    const sel = $("sel-" + k);
+    let grp = null, grpName = null;
+    for (const m of s.list()) {
+      if (m.group && m.group !== grpName) { grpName = m.group; grp = document.createElement("optgroup"); grp.label = m.group; sel.appendChild(grp); }
+      const o = document.createElement("option"); o.value = m.id; o.textContent = m.label; (m.group ? grp : sel).appendChild(o);
+    }
+    const want = selected[k]; if (want && [...sel.options].some(o => o.value === want)) sel.value = want;
+    else if (k === "text") sel.value = (TEXT_MODELS[2] && [...sel.options].find(o => o.value === TEXT_MODELS[2].id)) ? TEXT_MODELS[2].id : sel.options[0].value;
+    if (k === "tts") sel.value = ttsKind;
+    sel.onchange = () => { selected[k] = sel.value; LS.set("amai2.sel", selected); refreshSlot(k); };
+    $("ld-" + k).onclick = () => loadSlot(k);
+    $("up-" + k).onclick = () => updateModel(k, $("sel-" + k).value);
   }
-  el.input.placeholder = MODES[mode].ph;
+  // extras
+  const lang = document.createElement("select"); lang.id = "sttLang";
+  lang.innerHTML = `<option value="auto">Language: auto</option><option value="english">English</option><option value="telugu">తెలుగు Telugu</option><option value="hindi">हिन्दी Hindi</option>`;
+  lang.value = LS.get("amai2.sttLang", "auto"); lang.onchange = () => LS.set("amai2.sttLang", lang.value);
+  $("extra-stt").appendChild(lang);
+  const kv = document.createElement("select"); kv.id = "kVoice";
+  kv.innerHTML = KOKORO_VOICES.map(([v, n]) => `<option value="${v}">Kokoro voice: ${n}</option>`).join("");
+  kv.value = kokoroVoice; kv.onchange = () => { kokoroVoice = kv.value; LS.set("amai2.kvoice", kv.value); };
+  $("extra-tts").appendChild(kv);
+  for (const k of Object.keys(SLOTS)) refreshSlot(k);
 }
-function bubble(role, html, meta, proof){
-  const d = document.createElement("div"); d.className = "msg " + role; d.innerHTML = html;
-  if (meta) { const s = document.createElement("span"); s.className = "meta" + (proof ? " proof" : ""); s.textContent = meta; d.appendChild(s); }
-  el.chat.appendChild(d); el.chat.scrollTop = el.chat.scrollHeight; return d;
+async function refreshSlot(k){
+  const sel = $("sel-" + k); if (!sel) return;
+  const id = sel.value; await isCached(k, id);
+  const isLoaded = loaded[k] && (k === "tts" ? (ttsKind === id) : SLOTS[k].list().find(m => m.id === id)?.name === loaded[k]);
+  const st = $("st-" + k);
+  st.textContent = working[k] ? "loading…" : isLoaded ? "✓ ready" : cached[k + ":" + id] ? "on device · not loaded" : "not downloaded";
+  st.className = isLoaded ? "ready" : "";
+  const btn = $("ld-" + k);
+  btn.disabled = working[k] || !!isLoaded;
+  btn.textContent = isLoaded ? "Loaded" : (k === "tts" && id === "device") ? "Use" : cached[k + ":" + id] ? "Load from device" : "Download & load";
+  const u = updates[k + ":" + id], row = $("uprow-" + k);
+  row.classList.toggle("hide", !u || working[k]);
+  if (u) $("upmsg-" + k).textContent = `New version available (${(u.from || "").slice(0, 7)} → ${u.to.slice(0, 7)}). Clicking Update replaces the downloaded files.`;
 }
+function setSlotProgress(k, frac, text){
+  const b = $("bar-" + k), m = $("msg-" + k); if (b) b.style.width = Math.round(frac * 100) + "%"; if (m) m.textContent = text || "";
+}
+async function loadSlot(k){
+  const sel = $("sel-" + k), id = sel.value;
+  if (k === "text" && !navigator.gpu) return gerr("This browser has no WebGPU, which the text and vision models need. Use Chrome or Edge 113+, or Safari 18+.");
+  if (k === "vlm" && !navigator.gpu) return gerr("The vision model needs WebGPU.");
+  if (!navigator.onLine && !cached[k + ":" + id] && !(k === "tts" && id === "device")) return gerr("You are offline and this model is not on the device yet. Connect once to download it.");
+  gerr(""); working[k] = true; setSlotProgress(k, 0, "Starting…"); refreshSlot(k); renderModelBar();
+  try {
+    const repo = repoOf(k, id), wasCached = cached[k + ":" + id];
+    const sha = (navigator.onLine && !(k === "tts" && id === "device")) ? await remoteSha(repo) : null;
+    await LOADERS[k](id);
+    if (sha && (!wasCached || updates[k + ":" + id] || !revs[repo])) { revs[repo] = sha; LS.set("amai2.revs", revs); }
+    delete updates[k + ":" + id]; renderUpdateBadge();
+    selected[k] = id; LS.set("amai2.sel", selected);
+    if (k === "text") LS.set("amai2.lastText", id);
+    setSlotProgress(k, 1, "Ready");
+    try { await navigator.storage.persist(); } catch(e){}
+  } catch (e) {
+    console.error(e);
+    gerr(`Could not load ${SLOTS[k].title}: ` + (e && e.message ? e.message : e));
+    setSlotProgress(k, 0, "");
+  }
+  working[k] = false; await refreshSlot(k); renderModelBar(); updateStorage(); updateSteps(); syncComposer();
+  if (k === "text" && loaded.text) { if (navigator.onLine) $("tip").classList.remove("hide"); renderChat(); }
+}
+const gerr = m => { const e = $("globalErr"); e.textContent = m; e.classList.toggle("hide", !m); };
+function openModels(){ buildSlotsIfNeeded(); $("dModels").showModal(); }
+let slotsBuilt = false; function buildSlotsIfNeeded(){ if (!slotsBuilt) { buildSlots(); slotsBuilt = true; } else for (const k of Object.keys(SLOTS)) refreshSlot(k); }
+
+/* ============================================================
+   SPEECH OUT
+   ============================================================ */
+let speakToken = 0, curAudio = null;
+function stopSpeak(){ speakToken++; try { speechSynthesis.cancel(); } catch(e){} if (curAudio) { curAudio.pause(); curAudio = null; } }
+function guessLang(t){ if (/[ఀ-౿]/.test(t)) return "te-IN"; if (/[ऀ-ॿ]/.test(t)) return "hi-IN"; return "en-IN"; }
+function deviceSpeak(text){
+  if (!("speechSynthesis" in window)) return toast("This device has no built-in voice.");
+  const u = new SpeechSynthesisUtterance(text.slice(0, 1800)); u.lang = guessLang(text);
+  const vs = speechSynthesis.getVoices().filter(v => v.lang && v.lang.toLowerCase().startsWith(u.lang.slice(0, 2).toLowerCase()));
+  u.voice = vs.find(v => v.localService) || vs[0] || null;
+  speechSynthesis.speak(u);
+}
+async function kokoroSpeak(text){
+  const my = ++speakToken;
+  const parts = (text.match(/[^.!?\n]+[.!?]*/g) || [text]).reduce((a, s) => { const l = a[a.length-1]; if (l && (l + s).length < 220) a[a.length-1] = l + s; else a.push(s); return a; }, []).slice(0, 8);
+  for (const p of parts) {
+    if (my !== speakToken) return;
+    const a = await tts.generate(p.trim(), { voice: kokoroVoice });
+    if (my !== speakToken) return;
+    const url = URL.createObjectURL(a.toBlob()); const au = new Audio(url); curAudio = au;
+    await new Promise(r => { au.onended = au.onerror = r; au.play().catch(r); });
+    URL.revokeObjectURL(url);
+  }
+}
+function speak(text){
+  stopSpeak(); const t = plain(text); if (!t) return;
+  if (ttsKind === "kokoro" && tts) kokoroSpeak(t).catch(e => { toast("Neural voice failed, using device voice"); deviceSpeak(t); });
+  else deviceSpeak(t);
+}
+if ("speechSynthesis" in window) speechSynthesis.getVoices();
+
+/* ============================================================
+   SPEECH IN
+   ============================================================ */
+let rec = null, recChunks = [], recStream = null;
+async function toggleMic(){
+  if (rec && rec.state === "recording") { rec.stop(); return; }
+  if (!asr) { toast("Load the speech model first"); openModels(); return; }
+  try { recStream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+  catch(e){ return toast("Microphone permission is needed"); }
+  stopSpeak();
+  rec = new MediaRecorder(recStream); recChunks = [];
+  rec.ondataavailable = e => e.data.size && recChunks.push(e.data);
+  rec.onstop = async () => {
+    recStream.getTracks().forEach(t => t.stop());
+    $("micBtn").classList.remove("rec"); $("micBtn").textContent = "⏳";
+    try { await transcribe(new Blob(recChunks, { type: rec.mimeType })); } catch(e){ console.error(e); toast("Could not transcribe that"); }
+    $("micBtn").textContent = "🎙";
+  };
+  rec.start(); $("micBtn").classList.add("rec"); $("micBtn").textContent = "■";
+}
+async function transcribe(blob){
+  const ac = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
+  const audio = await ac.decodeAudioData(await blob.arrayBuffer()); const data = audio.getChannelData(0); ac.close();
+  const opts = { chunk_length_s: 30, stride_length_s: 5 };
+  if (!sttIsEn) { opts.task = "transcribe"; const l = $("sttLang") ? $("sttLang").value : "auto"; if (l !== "auto") opts.language = l; }
+  const r = await asr(data, opts); const text = (r.text || "").trim();
+  if (!text) return toast("Did not catch that");
+  $("input").value = (($("input").value ? $("input").value + " " : "") + text); autosize();
+  if (voiceMode) ask(true);
+}
+
+/* ============================================================
+   ATTACH (image / video)
+   ============================================================ */
+$("attachBtn").onclick = () => { if (!vmodel) { toast("Load the vision model first"); openModels(); return; } $("file").click(); };
+$("file").onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+  try {
+    toast("Reading " + (f.type.startsWith("video") ? "video frames…" : "image…"));
+    const frames = f.type.startsWith("video") ? await extractFrames(f, 4) : [{ blob: await toJpeg(f), t: null }];
+    frames.forEach(fr => fr.url = URL.createObjectURL(fr.blob));
+    clearAttach(); attach = { kind: f.type.startsWith("video") ? "video" : "image", name: f.name, frames }; renderPreview();
+  } catch (err) { console.error(err); toast("Could not read that file"); }
+};
+async function toJpeg(blob, maxSide = 640){
+  const bmp = await createImageBitmap(blob); const s = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
+  const c = document.createElement("canvas"); c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s);
+  c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+  return await new Promise(r => c.toBlob(r, "image/jpeg", 0.85));
+}
+async function extractFrames(file, n){
+  const url = URL.createObjectURL(file); const v = document.createElement("video");
+  v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = url;
+  await new Promise((res, rej) => { v.onloadeddata = res; v.onerror = () => rej(new Error("video")); setTimeout(() => rej(new Error("timeout")), 15000); });
+  const dur = isFinite(v.duration) && v.duration > 0 ? v.duration : 1; const out = [];
+  for (let i = 0; i < n; i++) {
+    const t = Math.min(dur - 0.05, (i + 0.5) / n * dur);
+    await new Promise(res => { v.onseeked = res; v.currentTime = Math.max(0, t); setTimeout(res, 4000); });
+    const s = Math.min(1, 640 / Math.max(v.videoWidth, v.videoHeight, 1));
+    const c = document.createElement("canvas"); c.width = Math.round(v.videoWidth * s); c.height = Math.round(v.videoHeight * s);
+    c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
+    out.push({ blob: await new Promise(r => c.toBlob(r, "image/jpeg", 0.85)), t });
+  }
+  URL.revokeObjectURL(url); return out;
+}
+function renderPreview(){
+  const p = $("preview"); p.innerHTML = "";
+  if (!attach) return p.classList.add("hide");
+  p.classList.remove("hide");
+  attach.frames.forEach(f => { const d = document.createElement("div"); d.className = "th"; d.innerHTML = `<img src="${f.url}" alt="">${f.t != null ? `<i>${f.t.toFixed(1)}s</i>` : ""}`; p.appendChild(d); });
+  const x = document.createElement("button"); x.className = "x"; x.textContent = "✕ Remove"; x.onclick = clearAttach; p.appendChild(x);
+  $("input").placeholder = attach.kind === "video" ? "Ask about this video (or leave empty to describe)" : "Ask about this image (or leave empty to describe)";
+}
+function clearAttach(){ if (attach) attach.frames.forEach(f => URL.revokeObjectURL(f.url)); attach = null; renderPreview(); $("input").placeholder = MODES[mode].ph; }
+
+/* ============================================================
+   CHAT
+   ============================================================ */
+function saveHistory(){ LS.set("amai2.history", history.slice(-200)); LS.set("amai2.mode", mode); }
+function metaLine(e){
+  const parts = [e.model];
+  if (e.tin != null) parts.push(`in ${fmtN(e.tin)}${e.est ? "~" : ""} (incl. history) · out ${fmtN(e.tout)}`);
+  if (e.tps) parts.push(e.tps.toFixed(1) + " tok/s");
+  parts.push(`${e.calls} network call${e.calls === 1 ? "" : "s"}`);
+  if (e.offline) parts.push("answered offline ✈");
+  return parts.join(" · ");
+}
+function addBubble(e, streaming){
+  const d = document.createElement("div"); d.className = "msg " + (e.role === "user" ? "user" : "ai");
+  if (e.role === "user") {
+    d.innerHTML = (e.thumbs && e.thumbs.length ? `<div class="att">${e.thumbs.map(u => `<img src="${u}" alt="">`).join("")}</div>` : "") + esc(e.content || (e.attach ? `(${e.attach})` : ""));
+  } else {
+    d.innerHTML = `<span class="who">${esc(e.model || "")}</span><div class="body">${md(e.content || "…")}</div>`;
+    if (!streaming) decorateAnswer(d, e);
+  }
+  $("chat").appendChild(d); $("chat").scrollTop = $("chat").scrollHeight; return d;
+}
+function decorateAnswer(d, e){
+  d.querySelector(".body").innerHTML = md(e.content || "(no answer)");
+  d.querySelectorAll(".meta,.acts").forEach(n => n.remove());
+  const m = document.createElement("span"); m.className = "meta"; m.textContent = metaLine(e); d.appendChild(m);
+  const a = document.createElement("div"); a.className = "acts";
+  a.innerHTML = `<button data-a="speak">🔊 Listen</button><button data-a="copy">⧉ Copy</button><button data-a="export">⤓ Export Q&amp;A</button>`;
+  a.onclick = ev => {
+    const b = ev.target.closest("button"); if (!b) return;
+    if (b.dataset.a === "speak") speak(e.content);
+    if (b.dataset.a === "copy") navigator.clipboard.writeText(e.content).then(() => toast("Copied"), () => toast("Copy failed"));
+    if (b.dataset.a === "export") { const pair = pairFor(e); download(`airplane-ai-qa-${stamp()}.md`, toMarkdown(pair, "Single question & answer"), "text/markdown"); }
+  };
+  d.appendChild(a);
+}
+function pairFor(e){ const i = history.indexOf(e); return i > 0 && history[i-1].role === "user" ? [history[i-1], e] : [e]; }
 function renderChat(){
-  el.chat.innerHTML = "";
+  const c = $("chat"); c.innerHTML = "";
   if (!history.length) {
-    el.chat.innerHTML = `<div class="empty"><div class="big">✈️</div><h3>Ask me anything, offline</h3><p>Pick a mode above. Then switch off Wi-Fi and mobile data. Your answers keep coming, and nothing leaves this device.</p></div>`;
+    c.innerHTML = `<div class="empty"><div class="big">✈️</div><h3>${loaded.text ? "Ask me anything, offline" : "Load a model to begin"}</h3><p>${loaded.text ? "Pick a mode, type or tap 🎙, or attach a photo or video with 📎. Then switch off Wi-Fi: answers keep coming and nothing leaves this device." : "Tap the model name at the top, or 🧩 Models, to download a text model once. After that it works with no internet."}</p></div>`;
     return;
   }
-  for (const m of history) bubble(m.role === "user" ? "user" : "ai", m.role === "user" ? esc(m.content) : md(m.content), m.meta, m.proof);
+  history.forEach(e => addBubble(e));
 }
-function netCount(){ return performance.getEntriesByType("resource").length; }
+function renderModes(){
+  const m = $("modes"); m.innerHTML = "";
+  for (const [k, v] of Object.entries(MODES)) {
+    const b = document.createElement("button"); b.className = "chip" + (k === mode ? " active" : ""); b.textContent = v.name;
+    b.onclick = () => { mode = k; saveHistory(); renderModes(); if (!attach) $("input").placeholder = v.ph; }; m.appendChild(b);
+  }
+  const vb = document.createElement("button"); vb.className = "chip voice" + (voiceMode ? " active" : ""); vb.textContent = "🗣 Voice mode";
+  vb.title = "Speak your question; it is sent automatically and the answer is read aloud";
+  vb.onclick = () => { voiceMode = !voiceMode; LS.set("amai2.voiceMode", voiceMode); renderModes(); toast(voiceMode ? "Voice mode on: speak, it sends and reads the answer" : "Voice mode off"); };
+  m.appendChild(vb);
+  if (!attach) $("input").placeholder = MODES[mode].ph;
+}
+function syncComposer(){
+  const ready = !!engine || !!vmodel;
+  $("send").disabled = busy || !ready;
+  $("input").disabled = false;
+}
+const autosize = () => { const t = $("input"); t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, 140) + "px"; };
 
-async function ask(){
-  const text = el.input.value.trim();
-  if (!text || busy || !engine) return;
-  busy = true; el.send.disabled = true; el.stop.classList.remove("hide"); el.tip.classList.add("hide");
-  el.input.value = ""; el.input.style.height = "auto";
-  if (!history.length) el.chat.innerHTML = "";
-  history.push({ role:"user", content:text }); bubble("user", esc(text));
-  const out = bubble("ai", "…");
-  const msgs = [{ role:"system", content: MODES[mode].sys }, ...history.slice(-8).map(({role,content}) => ({role,content}))];
+function startBusy(){ busy = true; $("send").disabled = true; $("stop").classList.remove("hide"); $("tip").classList.add("hide"); $("modelbar").querySelector(".mainmodel")?.classList.add("working"); }
+function endBusy(){ busy = false; $("stop").classList.add("hide"); syncComposer(); renderModelBar(); $("chat").scrollTop = $("chat").scrollHeight; }
+
+async function ask(fromVoice){
+  if (busy) return;
+  const text = $("input").value.trim(); const hasAtt = !!attach;
+  if (!text && !hasAtt) return;
+  if (hasAtt && !vmodel) { toast("Load the vision model first"); return openModels(); }
+  if (!hasAtt && !engine) { toast("Load a text model first"); return openModels(); }
+  startBusy(); stopSpeak();
+  $("input").value = ""; autosize();
+  if (!history.length) $("chat").innerHTML = "";
+  const u = { role:"user", content:text, ts:Date.now(), mode, attach: hasAtt ? `${attach.kind}: ${attach.name}` : undefined };
+  history.push(u);
+  const uBubble = addBubble(hasAtt ? { ...u, thumbs: attach.frames.map(f => f.url) } : u);
+  const a = { role:"assistant", content:"", ts:Date.now(), mode, model: hasAtt ? loaded.vlm : loaded.text, calls:0, offline:false };
+  history.push(a);
+  const out = addBubble(a, true), body = out.querySelector(".body");
   const before = netCount(), wasOnline = navigator.onLine, t0 = performance.now();
-  let acc = "", chunks = 0, tps = null, raf = 0;
+  let raf = 0; const paint = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; body.innerHTML = md(a.content || "…"); $("chat").scrollTop = $("chat").scrollHeight; }); };
   try {
-    const stream = await engine.chat.completions.create({ messages: msgs, stream: true, stream_options:{ include_usage:true }, temperature: 0.7, max_tokens: 700 });
-    for await (const c of stream) {
-      const d = c.choices[0] && c.choices[0].delta && c.choices[0].delta.content;
-      if (d) { acc += d; chunks++; if (!raf) raf = requestAnimationFrame(() => { raf = 0; out.innerHTML = md(acc); el.chat.scrollTop = el.chat.scrollHeight; }); }
-      if (c.usage && c.usage.extra && c.usage.extra.decode_tokens_per_s) tps = c.usage.extra.decode_tokens_per_s;
-    }
-  } catch (e) { acc = acc || ("Something went wrong: " + (e && e.message ? e.message : e)); }
+    if (hasAtt) await runVision(text, a, paint); else await runText(text, a, paint);
+  } catch (e) { console.error(e); a.content = a.content || ("Something went wrong: " + (e && e.message ? e.message : e)); }
   if (raf) cancelAnimationFrame(raf);
-  if (tps == null && chunks) tps = chunks / ((performance.now() - t0) / 1000);
-  const calls = netCount() - before;
-  const offlineNow = !navigator.onLine || !wasOnline;
-  const meta = `${tps ? tps.toFixed(1) + " tok/s · " : ""}${calls} network call${calls === 1 ? "" : "s"}${offlineNow ? " · answered offline ✈" : ""}`;
-  out.innerHTML = md(acc || "(no answer)");
-  const s = document.createElement("span"); s.className = "meta proof"; s.textContent = meta; out.appendChild(s);
-  history.push({ role:"assistant", content: acc, meta, proof:true }); save();
-  el.tNet.textContent = String(calls); el.tNet.className = calls === 0 ? "good" : "warn";
-  if (tps) el.tSpeed.textContent = tps.toFixed(1) + " t/s";
-  busy = false; el.send.disabled = false; el.stop.classList.add("hide"); el.chat.scrollTop = el.chat.scrollHeight;
-  updateStorage();
+  if (!a.tps && a.tout) a.tps = a.tout / ((performance.now() - t0) / 1000);
+  a.calls = netCount() - before; a.offline = !navigator.onLine || !wasOnline;
+  if (a.tin != null) recordUsage(a.model, a.tin, a.tout || 0);
+  decorateAnswer(out, a);
+  $("tNet").textContent = String(a.calls); $("tNet").className = a.calls === 0 ? "good" : "warn"; $("tNetSub").textContent = a.offline ? "answered offline ✈" : "online";
+  if (a.tps) { $("tSpeed").textContent = a.tps.toFixed(1) + " t/s"; $("tSpeedSub").textContent = a.model; }
+  if (hasAtt) { clearAttach(); }
+  saveHistory(); updateStorage(); endBusy();
+  if (voiceMode || fromVoice) speak(a.content);
 }
-el.send.onclick = ask;
-el.stop.onclick = () => { try { engine.interruptGenerate(); } catch(e){} };
-el.input.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(); } });
-el.input.addEventListener("input", () => { el.input.style.height = "auto"; el.input.style.height = Math.min(el.input.scrollHeight, 140) + "px"; });
-el.clear.onclick = () => { history = []; save(); renderChat(); };
 
+async function runText(text, a, paint){
+  const msgs = [{ role:"system", content: MODES[mode].sys }, ...history.slice(-9, -1).map(e => ({ role: e.role === "user" ? "user" : "assistant", content: e.content || "" })).filter(m => m.content)];
+  const stream = await engine.chat.completions.create({ messages: msgs, stream: true, stream_options: { include_usage: true }, temperature: 0.7, max_tokens: 700 });
+  let chunks = 0, raw = "";
+  for await (const c of stream) {
+    const d = c.choices[0] && c.choices[0].delta && c.choices[0].delta.content;
+    if (d) { raw += d; a.content = stripThink(raw) || "Thinking…"; chunks++; paint(); }
+    if (c.usage) { a.tin = c.usage.prompt_tokens; a.tout = c.usage.completion_tokens; if (c.usage.extra && c.usage.extra.decode_tokens_per_s) a.tps = c.usage.extra.decode_tokens_per_s; }
+  }
+  if (!stripThink(raw)) a.content = "";
+  if (a.tin == null) { a.tin = Math.round(msgs.reduce((s, m) => s + m.content.length, 0) / 4); a.tout = chunks; a.est = true; }
+}
+
+async function runVision(text, a, paint){
+  const imgs = await Promise.all(attach.frames.map(f => tf.RawImage.fromBlob(f.blob)));
+  const isVid = attach.kind === "video";
+  const q = text || (isVid ? "Describe what happens in this video." : "Describe this image in detail.");
+  const intro = isVid ? `These are ${imgs.length} frames sampled in order from a short video (at ${attach.frames.map(f => f.t.toFixed(1) + "s").join(", ")}). ` : "";
+  const messages = [{ role:"user", content: [...imgs.map(() => ({ type:"image" })), { type:"text", text: intro + q }] }];
+  const prompt = vproc.apply_chat_template(messages, { add_generation_prompt: true });
+  const inputs = await vproc(prompt, imgs, { do_image_splitting: false });
+  a.tin = inputs.input_ids.dims.at(-1); let n = 0;
+  const sc = new tf.InterruptableStoppingCriteria(); interruptVision = sc;
+  const streamer = new tf.TextStreamer(vproc.tokenizer, { skip_prompt: true, skip_special_tokens: true,
+    callback_function: t => { a.content += t; paint(); }, token_callback_function: () => { n++; } });
+  await vmodel.generate({ ...inputs, max_new_tokens: 400, do_sample: false, streamer, stopping_criteria: sc });
+  interruptVision = null; a.tout = n;
+}
+
+/* ============================================================
+   EXPORT
+   ============================================================ */
+function entriesFor(scope){
+  let list = history;
+  if (scope === "session") list = history.filter(e => e.ts >= session.start);
+  if (scope === "last") { const i = history.map(e => e.role).lastIndexOf("assistant"); list = i < 0 ? [] : history.slice(Math.max(0, i - 1), i + 1); }
+  return list;
+}
+const sumTok = list => list.reduce((s, e) => { s.in += e.tin || 0; s.out += e.tout || 0; return s; }, { in:0, out:0 });
+const scopeName = s => ({ session:"This session", all:"All saved history", last:"Last question & answer" }[s] || s);
+function toMarkdown(list, scope){
+  const t = sumTok(list);
+  let s = `# Airplane Mode AI: chat export\n\nExported: ${new Date().toLocaleString("en-IN")}  \nScope: ${scope}  \nMessages: ${list.length}  \nTokens: in ${fmtN(t.in)} · out ${fmtN(t.out)}\n\n---\n\n`;
+  for (const e of list) {
+    if (e.role === "user") s += `### 🧑 You · ${timeStr(e.ts)}${e.mode ? " · " + MODES[e.mode]?.name.replace(/^\S+\s/, "") : ""}${e.attach ? " · attached " + e.attach : ""}\n\n${e.content || ""}\n\n`;
+    else s += `### 🤖 ${e.model || "Assistant"} · ${timeStr(e.ts)}\n\n${e.content}\n\n*${metaLine(e)}*\n\n---\n\n`;
+  }
+  return s;
+}
+function toText(list, scope){
+  const t = sumTok(list);
+  let s = `AIRPLANE MODE AI - CHAT EXPORT\nExported: ${new Date().toLocaleString("en-IN")}\nScope: ${scope}\nTokens: in ${t.in} / out ${t.out}\n\n`;
+  for (const e of list) s += e.role === "user" ? `Q [${timeStr(e.ts)}]: ${e.content || ""}${e.attach ? " (attached " + e.attach + ")" : ""}\n\n` : `A [${e.model}]: ${e.content}\n(${metaLine(e)})\n\n----------------------------------------\n\n`;
+  return s;
+}
+const clean = e => { const { thumbs, ...r } = e; return r; };
+function toJSON(list, scope){
+  return JSON.stringify({ app: "Airplane Mode AI", exportedAt: new Date().toISOString(), scope, tokens: sumTok(list), messages: list.map(clean) }, null, 2);
+}
+const csvCell = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+function toCSV(list){
+  const rows = [["time","mode","model","question","attachment","answer","tokens_in","tokens_out","tokens_per_sec","network_calls","answered_offline"]];
+  for (let i = 0; i < list.length; i++) {
+    const e = list[i]; if (e.role !== "assistant") continue;
+    const q = list[i-1] && list[i-1].role === "user" ? list[i-1] : {};
+    rows.push([new Date(e.ts).toISOString(), e.mode || "", e.model || "", q.content || "", q.attach || "", e.content, e.tin ?? "", e.tout ?? "", e.tps ? e.tps.toFixed(1) : "", e.calls ?? "", e.offline ? "yes" : "no"]);
+  }
+  return "﻿" + rows.map(r => r.map(csvCell).join(",")).join("\n");
+}
+function printPDF(list, scope){
+  const t = sumTok(list);
+  const body = list.map(e => e.role === "user"
+    ? `<div class="q"><b>Q</b> · ${esc(timeStr(e.ts))}${e.attach ? " · " + esc(e.attach) : ""}<p>${esc(e.content || "")}</p></div>`
+    : `<div class="a"><b>A</b> · ${esc(e.model || "")} · ${esc(timeStr(e.ts))}<p>${esc(e.content).replace(/\n/g, "<br>")}</p><small>${esc(metaLine(e))}</small></div>`).join("");
+  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Airplane Mode AI export</title><style>
+    body{font:13px/1.55 system-ui,"Noto Sans","Noto Sans Telugu","Noto Sans Devanagari",sans-serif;color:#111;margin:28px}
+    h1{font-size:18px;margin:0 0 4px}.sub{color:#555;margin-bottom:18px}
+    .q,.a{margin:0 0 14px;padding:10px 12px;border-radius:8px;break-inside:avoid}.q{background:#eef3ff}.a{background:#f6f6f6;border:1px solid #e3e3e3}
+    p{margin:4px 0 2px}small{color:#2c7a55;font-family:monospace;font-size:10.5px}
+    .f{margin-top:22px;color:#777;font-size:11px}</style></head><body>
+    <h1>✈ Airplane Mode AI: chat export</h1>
+    <div class="sub">${esc(new Date().toLocaleString("en-IN"))} · ${esc(scope)} · ${list.length} messages · tokens in ${t.in} / out ${t.out}</div>${body}
+    <div class="f">Designed &amp; Architected by Krishnamurthy Kandregula · Made by Claude</div></body></html>`;
+  const f = document.createElement("iframe"); f.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
+  document.body.appendChild(f); f.srcdoc = html;
+  f.onload = () => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch(e){ toast("Print is not available here"); } setTimeout(() => f.remove(), 60000); };
+}
+function updateExportInfo(){
+  const list = entriesFor($("exScope").value), t = sumTok(list);
+  $("exInfo").textContent = `${Math.floor(list.length / 2)} Q&A · ${list.length} messages · in ${fmtN(t.in)} / out ${fmtN(t.out)} tokens`;
+}
+$("bExport").onclick = () => { updateExportInfo(); $("dExport").showModal(); };
+$("exScope").onchange = updateExportInfo;
+$("dExport").addEventListener("click", ev => {
+  const b = ev.target.closest("[data-fmt]"); if (!b) return;
+  const scope = $("exScope").value, list = entriesFor(scope);
+  if (!list.length) return toast("Nothing to export yet");
+  const sn = scopeName(scope), f = b.dataset.fmt, base = `airplane-ai-chat-${stamp()}`;
+  if (f === "md") download(base + ".md", toMarkdown(list, sn), "text/markdown");
+  if (f === "txt") download(base + ".txt", toText(list, sn), "text/plain");
+  if (f === "json") download(base + ".json", toJSON(list, sn), "application/json");
+  if (f === "csv") download(base + ".csv", toCSV(list), "text/csv");
+  if (f === "pdf") printPDF(list, sn);
+  if (f === "copy") navigator.clipboard.writeText(toMarkdown(list, sn)).then(() => toast("Copied as Markdown"), () => toast("Copy failed"));
+});
+
+/* ============================================================
+   USAGE DIALOG
+   ============================================================ */
+function renderUsage(){
+  const rows = (o) => Object.entries(o).sort((a, b) => (b[1].in + b[1].out) - (a[1].in + a[1].out)).map(([k, v]) => `<div>${esc(k)}</div><div class="n">${fmtN(v.in)}</div><div class="n">${fmtN(v.out)}</div><div class="n">${v.n}</div>`).join("") || `<div style="grid-column:1/-1;color:var(--mute)">No usage yet</div>`;
+  const head = `<div class="h"></div><div class="h n">IN</div><div class="h n">OUT</div><div class="h n">MSGS</div>`;
+  const days = Object.keys(usage.byDay).sort().slice(-7); const max = Math.max(1, ...days.map(d => usage.byDay[d].in + usage.byDay[d].out));
+  $("usageBody").innerHTML = `
+    <p class="note">Tokens are the units the model reads (in) and writes (out). “In” includes the conversation history sent with each question. Counts are kept on this device only.</p>
+    <div class="sec">THIS SESSION · since ${esc(timeStr(session.start))}</div>
+    <div class="kv">${head}<div><b>Total</b></div><div class="n">${fmtN(session.in)}</div><div class="n">${fmtN(session.out)}</div><div class="n">${session.n}</div></div>
+    <div class="sec">ALL-TIME (WITH HISTORY)</div>
+    <div class="kv">${head}<div><b>Total</b></div><div class="n">${fmtN(usage.total.in)}</div><div class="n">${fmtN(usage.total.out)}</div><div class="n">${usage.total.n}</div></div>
+    <div class="sec">BY MODEL · ALL-TIME</div><div class="kv">${head}${rows(usage.byModel)}</div>
+    <div class="sec">BY MODEL · THIS SESSION</div><div class="kv">${head}${rows(session.byModel)}</div>
+    <div class="sec">LAST 7 DAYS</div>${days.map(d => { const v = usage.byDay[d], tot = v.in + v.out; return `<div class="daybar"><span>${d.slice(5)}</span><div class="b"><i style="width:${Math.round(tot / max * 100)}%"></i></div><span>${fmtN(tot)}</span></div>`; }).join("") || `<p class="note">No days recorded yet.</p>`}
+    <div class="row" style="margin-top:16px"><button class="btn sm" id="uCsv">Download usage (.csv)</button><button class="btn ghost sm" id="uReset">Reset all-time counts</button></div>`;
+  $("uCsv").onclick = () => {
+    const r = [["scope","key","tokens_in","tokens_out","messages"], ["session","total",session.in,session.out,session.n], ["all-time","total",usage.total.in,usage.total.out,usage.total.n]];
+    for (const [k, v] of Object.entries(session.byModel)) r.push(["session-model", k, v.in, v.out, v.n]);
+    for (const [k, v] of Object.entries(usage.byModel)) r.push(["all-time-model", k, v.in, v.out, v.n]);
+    for (const [k, v] of Object.entries(usage.byDay).sort()) r.push(["day", k, v.in, v.out, v.n]);
+    download(`airplane-ai-usage-${stamp()}.csv`, "﻿" + r.map(x => x.map(csvCell).join(",")).join("\n"), "text/csv");
+  };
+  $("uReset").onclick = () => { if (!confirm("Reset all-time token counts? Chat history is not affected.")) return;
+    usage.total = {in:0,out:0,n:0}; usage.byModel = {}; usage.byDay = {}; usage.sessions = []; LS.set("amai2.usage", usage); renderTokenTile(); renderUsage(); };
+}
+const openUsage = () => { renderUsage(); $("dUsage").showModal(); };
+$("bUsage").onclick = openUsage; $("tileTok").onclick = openUsage;
+
+/* ============================================================
+   UPDATES (models, engines, app)
+   ============================================================ */
+async function remoteSha(repo){
+  try {
+    const ac = new AbortController(); const t = setTimeout(() => ac.abort(), 7000);
+    const r = await fetch("https://huggingface.co/api/models/" + repo, { cache: "no-store", signal: ac.signal }); clearTimeout(t);
+    if (!r.ok) return null; const j = await r.json(); return j.sha || null;
+  } catch(e){ return null; }
+}
+function renderUpdateBadge(){
+  const n = Object.keys(updates).length;
+  $("updDot").classList.toggle("hide", !n);
+  $("updState").textContent = n ? `${n} update${n > 1 ? "s" : ""} available` : (LS.get("amai2.lastCheck", 0) ? "all up to date" : "not checked");
+  $("updState").className = n ? "" : "ready";
+  document.querySelectorAll("#slots select").forEach(sel => {
+    const k = sel.id.replace("sel-", "");
+    for (const o of sel.options) o.textContent = o.textContent.replace(/ · ⬆ update available$/, "") + (updates[k + ":" + o.value] ? " · ⬆ update available" : "");
+  });
+  for (const k of Object.keys(SLOTS)) if ($("uprow-" + k)) refreshSlot(k);
+}
+const verParts = v => v.split(".").map(Number);
+const verGt = (a, b) => { const x = verParts(a), y = verParts(b); for (let i = 0; i < 3; i++) { if ((x[i]||0) !== (y[i]||0)) return (x[i]||0) > (y[i]||0); } return false; };
+async function latestOf(pkg, prefix){
+  const r = await fetch("https://registry.npmjs.org/" + pkg, { headers: { Accept: "application/vnd.npm.install-v1+json" }, cache: "no-store" });
+  if (!r.ok) throw new Error("registry");
+  const vs = Object.keys((await r.json()).versions).filter(v => v.startsWith(prefix) && /^\d+\.\d+\.\d+$/.test(v));
+  return vs.sort((a, b) => verGt(a, b) ? 1 : -1).pop();
+}
+function renderEngines(){
+  $("appVer").textContent = "app v" + APP_VERSION;
+  const row = (id, btn, name, cur, latest) => {
+    const newer = latest && verGt(latest, cur);
+    $(id).textContent = `${name} ${cur}` + (latest ? (newer ? ` · latest ${latest}` : " · latest ✓") : "");
+    $(btn).classList.toggle("hide", !newer); $(btn).textContent = "Update to " + (latest || "");
+  };
+  row("engLlm", "bEngLlm", "Text engine (WebLLM)", libs.webllm, engineLatest.webllm);
+  row("engTf", "bEngTf", "Speech & vision engine (Transformers.js)", libs.tf, engineLatest.tf);
+  $("bRevert").classList.toggle("hide", libs.webllm === DEF_LIBS.webllm && libs.tf === DEF_LIBS.tf);
+}
+async function checkUpdates(silent){
+  if (!navigator.onLine) { if (!silent) toast("Connect to the internet to check for updates"); return; }
+  const btn = $("bCheck"); btn.disabled = true; $("updMsg").textContent = "Checking…";
+  let checked = 0, baselined = 0;
+  try {
+    for (const [k, S] of Object.entries(SLOTS)) {
+      for (const m of S.list()) {
+        if (k === "tts" && m.id === "device") continue;
+        if (!(await isCached(k, m.id))) continue;
+        const repo = repoOf(k, m.id), sha = await remoteSha(repo); if (!sha) continue; checked++;
+        if (!revs[repo]) { revs[repo] = sha; baselined++; }
+        else if (revs[repo] !== sha) updates[k + ":" + m.id] = { from: revs[repo], to: sha };
+        else delete updates[k + ":" + m.id];
+      }
+    }
+    LS.set("amai2.revs", revs);
+    try { engineLatest = { webllm: await latestOf("@mlc-ai/web-llm", "0.2."), tf: await latestOf("@huggingface/transformers", "3.") }; } catch(e){}
+    LS.set("amai2.lastCheck", Date.now());
+    renderEngines(); renderUpdateBadge();
+    const n = Object.keys(updates).length;
+    $("updMsg").textContent = checked ? `${checked} model${checked > 1 ? "s" : ""} checked · ${n ? n + " update(s) available" : "all current"}${baselined ? " · " + baselined + " saved as baseline (downloaded before update tracking)" : ""}` : "No downloaded models to check yet";
+  } catch(e){ $("updMsg").textContent = "Check failed. Try again online."; }
+  btn.disabled = false;
+}
+async function purgeModel(k, id){
+  if (k === "text") { try { await webllm.deleteModelAllInfoInCache(id); } catch(e){ console.warn(e); } return; }
+  const needle = "/" + repoOf(k, id) + "/";
+  const c = await caches.open("transformers-cache");
+  for (const r of await c.keys()) if (r.url.includes(needle)) await c.delete(r);
+}
+async function updateModel(k, id){
+  if (!navigator.onLine) return gerr("Connect to the internet to update.");
+  const sel = $("sel-" + k); sel.value = id;
+  if (!confirm(`Replace the downloaded ${SLOTS[k].title.toLowerCase()} with the latest version? It will download again.`)) return;
+  gerr(""); working[k] = true; refreshSlot(k); renderModelBar(); setSlotProgress(k, 0, "Removing old files…");
+  try {
+    if (k === "text" && engine) { await engine.unload(); engine = null; loaded.text = null; }
+    if (k === "stt") { asr = null; loaded.stt = null; }
+    if (k === "tts") { tts = null; if (ttsKind === "kokoro") loaded.tts = null; }
+    if (k === "vlm") { vmodel = null; vproc = null; loaded.vlm = null; }
+    await purgeModel(k, id); cached[k + ":" + id] = false;
+  } catch(e){ console.warn(e); }
+  working[k] = false; syncComposer();
+  await loadSlot(k);   // re-downloads and records the new revision
+}
+async function checkAppUpdate(){
+  const b = $("bApp");
+  if (b.dataset.reload) return location.reload();
+  if (!("serviceWorker" in navigator)) return toast("Updates need the installed web app (HTTPS)");
+  if (!navigator.onLine) return toast("Connect to the internet to check");
+  b.disabled = true; $("engApp").textContent = "Checking…";
+  try {
+    const reg = await navigator.serviceWorker.getRegistration(); await reg.update();
+    await new Promise(r => setTimeout(r, 2500));
+    if (appUpdated) { $("engApp").textContent = "New app version installed"; b.textContent = "Reload to use it"; b.dataset.reload = "1"; }
+    else $("engApp").textContent = `App v${APP_VERSION} · up to date`;
+  } catch(e){ $("engApp").textContent = "Could not check the app"; }
+  b.disabled = false;
+}
+let appUpdated = false;
+function setEngine(which, ver){
+  libs = { ...libs, [which]: ver }; LS.set("amai2.libs", libs);
+  toast("Updating engine, reloading…"); setTimeout(() => location.reload(), 900);
+}
+$("bCheck").onclick = () => checkUpdates(false);
+$("bApp").onclick = checkAppUpdate;
+$("bEngLlm").onclick = () => { if (confirm(`Update the text engine to ${engineLatest.webllm}? If it fails to start, the app falls back to the tested version.`)) setEngine("webllm", engineLatest.webllm); };
+$("bEngTf").onclick = () => { if (confirm(`Update the speech & vision engine to ${engineLatest.tf}? If it fails to start, use "Revert engines".`)) setEngine("tf", engineLatest.tf); };
+$("bRevert").onclick = () => { libs = { ...DEF_LIBS }; LS.set("amai2.libs", libs); toast("Reverting engines, reloading…"); setTimeout(() => location.reload(), 900); };
+
+/* ============================================================
+   WIRING
+   ============================================================ */
+document.querySelectorAll("dialog").forEach(d => {
+  d.addEventListener("click", e => { if (e.target === d || e.target.hasAttribute("data-close")) d.close(); });
+});
+$("bModels").onclick = openModels;
+$("send").onclick = () => ask();
+$("stop").onclick = () => { try { engine && engine.interruptGenerate(); } catch(e){} try { interruptVision && interruptVision.interrupt(); } catch(e){} };
+$("micBtn").onclick = toggleMic;
+$("input").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(); } });
+$("input").addEventListener("input", autosize);
+$("bClear").onclick = () => { if (history.length && !confirm("Clear the chat on screen and in saved history? Token counts are kept.")) return; history = []; saveHistory(); renderChat(); };
+
+/* ============================================================
+   BOOT
+   ============================================================ */
+async function boot(){
+  setLink(); updateStorage(); renderTokenTile(); renderModes(); renderModelBar(); renderChat(); syncComposer();
+  if (navigator.gpu) {
+    try {
+      const ad = await navigator.gpu.requestAdapter();
+      if (ad) { const i = ad.info || {}; $("deviceInfo").textContent = "GPU: " + ([i.vendor, i.architecture, i.description].filter(Boolean).join(" ") || "WebGPU ready"); }
+      else gerr("WebGPU is present but no GPU adapter was found.");
+    } catch(e){}
+  } else gerr("This browser has no WebGPU, which the text and vision models need. Use Chrome or Edge 113+ on desktop or Android, or Safari 18+.");
+  try { webllm = await import(WEBLLM_URL); }
+  catch(e){
+    if (libs.webllm !== DEF_LIBS.webllm) { libs.webllm = DEF_LIBS.webllm; LS.set("amai2.libs", libs); applyLibs(); toast("New engine failed to load, using the tested one"); try { webllm = await import(WEBLLM_URL); } catch(e2){} }
+    if (!webllm) gerr("Could not load the AI library. Connect once, then reload.");
+  }
+  if (webllm) {
+    const list = webllm.prebuiltAppConfig.model_list;
+    for (const m of list) if (m.model) textRepo[m.model_id] = m.model.replace(/^https?:\/\/huggingface\.co\//, "").replace(/\/(resolve|tree)\/.*$/, "");
+    const gpu = m => (m.vram_required_MB ? ` · ~${Math.round(m.vram_required_MB)} MB GPU` : "");
+    const rec = TEXT_MODELS.filter(p => list.some(m => m.model_id === p.id)).map(p => ({ ...p, group: "Recommended", label: p.label + gpu(list.find(m => m.model_id === p.id)) }));
+    const known = new Set(TEXT_MODELS.map(m => m.id));
+    const more = list.filter(m => !known.has(m.model_id) && !m.model_type && /q4f16_1-MLC$/.test(m.model_id) && (m.vram_required_MB || 9e9) <= 2600)
+      .sort((a, b) => (a.vram_required_MB || 0) - (b.vram_required_MB || 0)).slice(0, 18)
+      .map(m => ({ id: m.model_id, group: "More models (found in the engine)", name: m.model_id.replace(/-q4f16_1-MLC$/, "").replace(/-Instruct/i, ""), label: m.model_id.replace(/-q4f16_1-MLC$/, "") + gpu(m) }));
+    availableText = [...rec, ...more];
+    warmCache();
+  }
+  buildSlots(); slotsBuilt = true;
+  // Resume the last text model automatically if it is already on the device
+  const last = LS.get("amai2.lastText", null);
+  if (webllm && navigator.gpu && last && availableText.some(m => m.id === last) && await isCached("text", last)) {
+    $("sel-text").value = last; loadSlot("text");
+  } else if (!loaded.text) { openModels(); }
+  renderEngines(); renderUpdateBadge();
+  if (navigator.onLine && Date.now() - LS.get("amai2.lastCheck", 0) > 6 * 3600e3) checkUpdates(true);   // quiet background check, at most every 6 hours
+}
 boot();
 </script>
 </body>

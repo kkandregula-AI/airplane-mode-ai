@@ -1,7 +1,7 @@
 /* Airplane Mode AI - service worker
    Caches the app shell and the web-llm library files so the whole app opens offline.
    Model weights are cached separately by web-llm itself (Cache Storage), so they are not touched here. */
-const VERSION = "aimode-v1";
+const VERSION = "aimode-v3";
 const SHELL = ["./", "./index.html", "./manifest.webmanifest", "./icon.svg", "./icon-192.png", "./icon-512.png"];
 
 self.addEventListener("install", e => {
@@ -45,3 +45,5 @@ self.addEventListener("fetch", e => {
     })
   );
 });
+
+self.addEventListener("message", e => { if (e.data === "SKIP_WAITING") self.skipWaiting(); });
