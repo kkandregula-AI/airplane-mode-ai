@@ -255,7 +255,7 @@ dialog::backdrop{background:rgba(3,6,14,.72)}
 /* ============================================================
    CONFIG
    ============================================================ */
-const APP_VERSION = "2.7";
+const APP_VERSION = "2.8";
 const DEF_LIBS = { webllm: "0.2.89", tf: "3.7.6" };      // versions this app was tested with
 let WEBLLM_URL, TF_DIST, TF_URL;                          // set by applyLibs() from DEF_LIBS or a user update
 const KOKORO_URL = "https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/dist/kokoro.web.js";
@@ -279,6 +279,7 @@ const TTS_MODELS = [
 ];
 const KOKORO_VOICES = [["af_heart","Heart (US, F)"],["af_bella","Bella (US, F)"],["am_michael","Michael (US, M)"],["bf_emma","Emma (UK, F)"],["bm_george","George (UK, M)"]];
 const VLM_MODELS = [
+  { id: "Xenova/vit-gpt2-image-captioning", name: "Light captioner", label: "Light · describes images, runs on CPU, iPhone-safe (~250 MB)", light: true },
   { id: "HuggingFaceTB/SmolVLM-256M-Instruct", name: "SmolVLM 256M", label: "SmolVLM 256M · image & video, smallest (~200 MB)" },
   { id: "HuggingFaceTB/SmolVLM-500M-Instruct", name: "SmolVLM 500M", label: "SmolVLM 500M · image & video, sharper (~400 MB)" },
 ];
@@ -357,7 +358,8 @@ let engineLatest = {};                                    // latest engine versi
    STATE
    ============================================================ */
 let webllm = null, tf = null, ko = null;
-let engine = null, asr = null, tts = null, vproc = null, vmodel = null;
+let engine = null, asr = null, tts = null, vproc = null, vmodel = null, cap = null;
+const visionReady = () => !!(vmodel || cap);
 const loaded = { text: null, stt: null, tts: LS.get("amai2.ttsKind", "device") === "device" ? "Device voice" : null, vlm: null };      // display names of loaded models
 const working = { text: false, stt: false, tts: false, vlm: false };
 const selected = LS.get("amai2.sel", {});                              // last selected id per slot
@@ -513,7 +515,12 @@ const LOADERS = {
   },
   async vlm(id){
     const T = await getTF(); const meta = VLM_MODELS.find(m => m.id === id);
-    vproc = null; vmodel = null;
+    vproc = null; vmodel = null; cap = null;
+    if (meta.light) {
+      if (isIOS) { try { T.env.backends.onnx.wasm.numThreads = 1; T.env.backends.onnx.wasm.proxy = false; } catch(e){} }
+      cap = await T.pipeline("image-to-text", id, { device: "wasm", progress_callback: progressFor("vlm") });
+      loaded.vlm = meta.name + " · CPU"; return;
+    }
     vproc = await T.AutoProcessor.from_pretrained(id, { progress_callback: progressFor("vlm") });
     const tries = gpuF16
       ? [{ embed_tokens:"fp16", vision_encoder:"q4", decoder_model_merged:"q4" }, { embed_tokens:"fp32", vision_encoder:"q8", decoder_model_merged:"q4" }]
@@ -535,7 +542,7 @@ const SLOTS = {
   text: { icon:"🧠", title:"Text model", desc:"Answers your questions. Required for chat.", list: () => availableText },
   stt:  { icon:"🎙", title:"Ears · speech to text", desc:"Turns your voice into text (Whisper).", list: () => STT_MODELS },
   tts:  { icon:"🔊", title:"Voice · text to speech", desc:"Reads answers aloud.", list: () => TTS_MODELS },
-  vlm:  { icon:"👁", title:"Eyes · image & video", desc:"Describes photos and short videos (SmolVLM). Video is read as a few sampled frames.", list: () => VLM_MODELS },
+  vlm:  { icon:"👁", title:"Eyes · image & video", desc:"Describes photos and short videos. “Light captioner” is the iPhone-safe choice; SmolVLM can answer questions but needs more memory. Video is read as a few sampled frames.", list: () => VLM_MODELS },
 };
 let availableText = TEXT_MODELS;
 const textRepo = {};                                      // text model id -> HF repo path
@@ -560,8 +567,9 @@ function buildSlots(){
       if (m.group && m.group !== grpName) { grpName = m.group; grp = document.createElement("optgroup"); grp.label = m.group; sel.appendChild(grp); }
       const o = document.createElement("option"); o.value = m.id; o.textContent = m.label; (m.group ? grp : sel).appendChild(o);
     }
-    const want = selected[k]; if (want && [...sel.options].some(o => o.value === want)) sel.value = want;
-    else if (k === "vlm" && isIOS) sel.value = VLM_MODELS[0].id;
+    let want = selected[k]; if (isIOS && want && crashes[k + ":" + want]) want = null;           // never default to a model that crashed this phone
+    if (want && [...sel.options].some(o => o.value === want)) sel.value = want;
+    else if (k === "vlm") sel.value = (isIOS ? VLM_MODELS[0] : VLM_MODELS[1]).id;
     else if (k === "stt" && isIOS) sel.value = STT_MODELS[0].id;
     else if (k === "text") sel.value = (TEXT_MODELS[2] && [...sel.options].find(o => o.value === TEXT_MODELS[2].id)) ? TEXT_MODELS[2].id : (sel.options[0] ? sel.options[0].value : "");
     if (k === "tts") sel.value = ttsKind;
@@ -609,6 +617,10 @@ function setSlotProgress(k, frac, text){
 }
 async function loadSlot(k){
   const sel = $("sel-" + k), id = sel.value;
+  if (crashes[k + ":" + id] >= 2 && isIOS) {
+    gerr("This model has closed the page twice on this phone, so it is blocked. " + (k === "vlm" ? "Choose “Light captioner” instead." : "Choose a smaller model."));
+    toast("Blocked: it crashed this phone twice", 4000); return;
+  }
   if (crashes[k + ":" + id] && !loadSlot.force) {
     if (!confirm("This model closed the page last time (the phone ran out of memory). Try it again? A smaller model or Instant dictation is safer.")) return;
   }
@@ -620,12 +632,12 @@ async function loadSlot(k){
   try {
     if (isIOS && (k === "stt" || (k === "tts" && id === "kokoro"))) {
       if (engine) { await engine.unload(); engine = null; loaded.text = null; }
-      if (vmodel) { vmodel = null; vproc = null; loaded.vlm = null; }
+      if (vmodel || cap) { vmodel = null; vproc = null; cap = null; loaded.vlm = null; }
       renderModelBar(); refreshSlot("text"); refreshSlot("vlm"); syncComposer(); toast("Other models paused to free iPhone memory", 4000);
       await new Promise(r => setTimeout(r, 400));
     }
-    if (k === "text" && isIOS && vmodel) {
-      vmodel = null; vproc = null; loaded.vlm = null; renderModelBar(); refreshSlot("vlm");
+    if (k === "text" && isIOS && (vmodel || cap)) {
+      vmodel = null; vproc = null; cap = null; loaded.vlm = null; renderModelBar(); refreshSlot("vlm");
       toast("Vision model unloaded to free iPhone memory for text");
     }
     if (k === "vlm" && isIOS && engine) {
@@ -787,7 +799,7 @@ async function handleFile(f){
       attach = { kind: "image", name, src, ed, frames: [{ blob, t: null, url: URL.createObjectURL(blob) }] };
     }
     renderPreview();
-    ensure("vlm").then(ok => { if (!ok) toast("Vision model not loaded yet. You can still edit the image."); });   // load the vision model in the background
+    if (!isIOS) ensure("vlm").then(ok => { if (!ok) toast("Vision model not loaded yet. You can still edit the image."); });   // phones load it only when you ask about the image
     return;
   }
   let text;
@@ -1042,7 +1054,7 @@ async function ask(fromVoice){
   const text = $("input").value.trim(); const hasAtt = !!attach;
   if (!text && !hasAtt && !doc) return;
   if (hasAtt && attach.kind === "image" && text) { const ops = imageIntent(text); if (ops) return editByCommand(text, ops); }
-  if (hasAtt && !vmodel && !(await ensure("vlm"))) return;
+  if (hasAtt && !visionReady() && !(await ensure("vlm"))) return;
   if (!hasAtt && !engine && !(await ensure("text"))) return;
   const q = text || (doc && !hasAtt ? "Summarize this file." : "");
   startBusy(); stopSpeak();
@@ -1085,6 +1097,18 @@ async function runText(text, a, paint){
 }
 
 async function runVision(text, a, paint){
+  if (cap) {
+    const T = tf, parts = [];
+    for (let i = 0; i < attach.frames.length; i++) {
+      const r = await cap(await T.RawImage.fromBlob(attach.frames[i].blob), { max_new_tokens: 40 });
+      const t = ((r[0] && r[0].generated_text) || "").trim() || "(nothing recognised)";
+      parts.push(attach.kind === "video" ? `At ${attach.frames[i].t.toFixed(1)}s: ${t}` : t);
+      a.content = attach.kind === "video" ? parts.join("\n") : "I see: " + parts[0]; paint();
+    }
+    if (attach.kind !== "video") a.content += ".";
+    if (text && !/^(describe|what is|what's|caption)/i.test(text)) a.content += "\n\n(This light model describes what is in a picture but cannot answer detailed questions. Pick SmolVLM in Models for that, on phones with enough memory.)";
+    a.tin = 0; a.tout = a.content.split(/\s+/).length; a.est = true; return;
+  }
   const imgs = await Promise.all(attach.frames.map(f => tf.RawImage.fromBlob(f.blob)));
   const isVid = attach.kind === "video";
   const q = text || (isVid ? "Describe what happens in this video." : "Describe this image in detail.");
@@ -1286,7 +1310,7 @@ async function updateModel(k, id){
     if (k === "text" && engine) { await engine.unload(); engine = null; loaded.text = null; }
     if (k === "stt") { asr = null; loaded.stt = null; }
     if (k === "tts") { tts = null; if (ttsKind === "kokoro") loaded.tts = null; }
-    if (k === "vlm") { vmodel = null; vproc = null; loaded.vlm = null; }
+    if (k === "vlm") { vmodel = null; vproc = null; cap = null; loaded.vlm = null; }
     await purgeModel(k, id); cached[k + ":" + id] = false;
   } catch(e){ console.warn(e); }
   working[k] = false; syncComposer();
