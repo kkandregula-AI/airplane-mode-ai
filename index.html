@@ -204,7 +204,8 @@ dialog::backdrop{background:rgba(3,6,14,.72)}
       <div class="row" style="justify-content:space-between"><span class="sm-msg" id="engApp" style="margin:0">App</span><button class="btn ghost sm" id="bApp">Check app update</button></div>
       <div class="row" style="justify-content:space-between;margin-top:8px"><span class="sm-msg" id="engLlm" style="margin:0"></span><button class="btn ghost sm hide" id="bEngLlm">Update</button></div>
       <div class="row" style="justify-content:space-between;margin-top:8px"><span class="sm-msg" id="engTf" style="margin:0"></span><button class="btn ghost sm hide" id="bEngTf">Update</button></div>
-      <div class="row" style="margin-top:8px"><button class="btn ghost sm hide" id="bRevert">Revert engines to tested versions</button></div>
+      <div class="row" style="margin-top:8px"><button class="btn ghost sm hide" id="bRevert">Revert engines to tested versions</button><button class="btn ghost sm" id="bDiag">Copy diagnostics</button></div>
+      <pre id="diag" class="hide" style="margin-top:8px;font:10.5px/1.45 var(--mono);white-space:pre-wrap;word-break:break-word;background:#070c19;border:1px solid var(--line);border-radius:10px;padding:8px;max-height:220px;overflow:auto"></pre>
     </div>
     <p class="note">Each model downloads once, then works offline. Load only what you need: every loaded model uses device memory. Text, voice and vision models are separate downloads.</p>
   </div>
@@ -246,7 +247,7 @@ dialog::backdrop{background:rgba(3,6,14,.72)}
 /* ============================================================
    CONFIG
    ============================================================ */
-const APP_VERSION = "2.1";
+const APP_VERSION = "2.2";
 const DEF_LIBS = { webllm: "0.2.89", tf: "3.7.6" };      // versions this app was tested with
 let WEBLLM_URL, TF_DIST, TF_URL;                          // set by applyLibs() from DEF_LIBS or a user update
 const KOKORO_URL = "https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/dist/kokoro.web.js";
@@ -324,6 +325,20 @@ applyLibs();
 const stripThink = s => s.replace(/<think>[\s\S]*?<\/think>\s*/g, "").replace(/<think>[\s\S]*$/, "");
 const revs = LS.get("amai2.revs", {});                   // repo -> commit sha we downloaded
 const updates = {};                                       // "slot:id" -> {from,to}
+const done = LS.get("amai2.done", {});                    // "slot:id" -> true once a model fully loaded on this device
+const errLog = []; let gpuF16 = false, gpuInfo = "";
+const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+function explainErr(e){
+  const raw = e && e.message ? e.message : String(e);
+  if (typeof e === "number" || /^\d{5,}$/.test(raw.trim())) return `Out of memory while starting the model (runtime code ${raw}). Close other tabs, unload other models, or pick a smaller one.`;
+  if (/out of memory|OOM|memory access|allocation|Array buffer allocation/i.test(raw)) return "Out of memory: " + raw + ". Unload other models or pick a smaller one.";
+  if (/Failed to fetch|NetworkError|Load failed/i.test(raw)) return "Download failed (network or blocked host): " + raw;
+  if (/Unauthorized|404|not found|could not locate|Could not find/i.test(raw)) return "Model files not found on Hugging Face: " + raw;
+  if (/device was lost|GPUDevice|WebGPU|adapter/i.test(raw)) return "The GPU stopped or is unavailable: " + raw;
+  return raw;
+}
+addEventListener("unhandledrejection", e => errLog.push(new Date().toISOString() + " unhandled: " + explainErr(e.reason)));
+addEventListener("error", e => errLog.push(new Date().toISOString() + " error: " + e.message));
 let engineLatest = {};                                    // latest engine versions found online
 
 /* ============================================================
@@ -339,7 +354,7 @@ let mode = LS.get("amai2.mode", "tutor"); if (!MODES[mode]) mode = "tutor";
 let history = LS.get("amai2.history", []);
 let voiceMode = LS.get("amai2.voiceMode", false);
 let busy = false, attach = null, interruptVision = null;
-const cached = {};                                                      // cached["slot:id"] = bool
+const cached = {}, partial = {};                                       // cached["slot:id"] = bool
 
 /* ---------- usage ---------- */
 const usage = LS.get("amai2.usage", { total:{in:0,out:0,n:0}, byModel:{}, byDay:{}, sessions:[] });
@@ -448,7 +463,9 @@ async function isCached(slot, id){
     else {
       const needle = slot === "tts" ? "Kokoro-82M" : id;
       const c = await caches.open("transformers-cache"); const keys = await c.keys();
-      cached[key] = keys.some(r => r.url.includes(needle));
+      const any = keys.some(r => r.url.includes(needle));
+      cached[key] = any && !!done[key];                 // files present but never finished loading = partial download
+      partial[key] = any && !done[key];
     }
   } catch(e){ cached[key] = false; }
   return cached[key];
@@ -480,11 +497,15 @@ const LOADERS = {
     const T = await getTF(); const meta = VLM_MODELS.find(m => m.id === id);
     vproc = null; vmodel = null;
     vproc = await T.AutoProcessor.from_pretrained(id, { progress_callback: progressFor("vlm") });
-    try {
-      vmodel = await T.AutoModelForVision2Seq.from_pretrained(id, { dtype: { embed_tokens:"fp16", vision_encoder:"q4", decoder_model_merged:"q4" }, device: "webgpu", progress_callback: progressFor("vlm") });
-    } catch (e) {
-      vmodel = await T.AutoModelForVision2Seq.from_pretrained(id, { dtype: { embed_tokens:"fp32", vision_encoder:"fp32", decoder_model_merged:"q4" }, device: "webgpu", progress_callback: progressFor("vlm") });
+    const tries = gpuF16
+      ? [{ embed_tokens:"fp16", vision_encoder:"q4", decoder_model_merged:"q4" }, { embed_tokens:"fp32", vision_encoder:"q8", decoder_model_merged:"q4" }]
+      : [{ embed_tokens:"fp32", vision_encoder:"q8", decoder_model_merged:"q4" }, { embed_tokens:"fp32", vision_encoder:"fp32", decoder_model_merged:"q4" }];
+    let lastErr;
+    for (const dtype of tries) {
+      try { vmodel = await T.AutoModelForVision2Seq.from_pretrained(id, { dtype, device: "webgpu", progress_callback: progressFor("vlm") }); lastErr = null; break; }
+      catch (e) { lastErr = e; errLog.push(new Date().toISOString() + " vlm dtype " + JSON.stringify(dtype) + " failed: " + explainErr(e)); }
     }
+    if (lastErr) throw lastErr;
     loaded.vlm = meta.name;
   },
 };
@@ -522,7 +543,8 @@ function buildSlots(){
       const o = document.createElement("option"); o.value = m.id; o.textContent = m.label; (m.group ? grp : sel).appendChild(o);
     }
     const want = selected[k]; if (want && [...sel.options].some(o => o.value === want)) sel.value = want;
-    else if (k === "text") sel.value = (TEXT_MODELS[2] && [...sel.options].find(o => o.value === TEXT_MODELS[2].id)) ? TEXT_MODELS[2].id : sel.options[0].value;
+    else if (k === "vlm" && isIOS) sel.value = VLM_MODELS[0].id;
+    else if (k === "text") sel.value = (TEXT_MODELS[2] && [...sel.options].find(o => o.value === TEXT_MODELS[2].id)) ? TEXT_MODELS[2].id : (sel.options[0] ? sel.options[0].value : "");
     if (k === "tts") sel.value = ttsKind;
     sel.onchange = () => { selected[k] = sel.value; LS.set("amai2.sel", selected); refreshSlot(k); };
     $("ld-" + k).onclick = () => loadSlot(k);
@@ -544,11 +566,11 @@ async function refreshSlot(k){
   const id = sel.value; await isCached(k, id);
   const isLoaded = loaded[k] && (k === "tts" ? (ttsKind === id) : SLOTS[k].list().find(m => m.id === id)?.name === loaded[k]);
   const st = $("st-" + k);
-  st.textContent = working[k] ? "loading…" : isLoaded ? "✓ ready" : cached[k + ":" + id] ? "on device · not loaded" : "not downloaded";
+  st.textContent = working[k] ? "loading…" : isLoaded ? "✓ ready" : cached[k + ":" + id] ? "on device · not loaded" : partial[k + ":" + id] ? "partial download" : "not downloaded";
   st.className = isLoaded ? "ready" : "";
   const btn = $("ld-" + k);
   btn.disabled = working[k] || !!isLoaded;
-  btn.textContent = isLoaded ? "Loaded" : (k === "tts" && id === "device") ? "Use" : cached[k + ":" + id] ? "Load from device" : "Download & load";
+  btn.textContent = isLoaded ? "Loaded" : (k === "tts" && id === "device") ? "Use" : cached[k + ":" + id] ? "Load from device" : partial[k + ":" + id] ? "Resume download" : "Download & load";
   const u = updates[k + ":" + id], row = $("uprow-" + k);
   row.classList.toggle("hide", !u || working[k]);
   if (u) $("upmsg-" + k).textContent = `New version available (${(u.from || "").slice(0, 7)} → ${u.to.slice(0, 7)}). Clicking Update replaces the downloaded files.`;
@@ -561,21 +583,29 @@ async function loadSlot(k){
   if (k === "text" && !navigator.gpu) return gerr("This browser has no WebGPU, which the text and vision models need. Use Chrome or Edge 113+, or Safari 18+.");
   if (k === "vlm" && !navigator.gpu) return gerr("The vision model needs WebGPU.");
   if (!navigator.onLine && !cached[k + ":" + id] && !(k === "tts" && id === "device")) return gerr("You are offline and this model is not on the device yet. Connect once to download it.");
-  gerr(""); working[k] = true; setSlotProgress(k, 0, "Starting…"); refreshSlot(k); renderModelBar();
+  gerr(""); working[k] = true; if ($("msg-" + k)) $("msg-" + k).style.color = ""; setSlotProgress(k, 0, "Starting…"); refreshSlot(k); renderModelBar();
   try {
+    if (k === "vlm" && isIOS && engine) {
+      await engine.unload(); engine = null; loaded.text = null; renderModelBar(); syncComposer();
+      toast("Text model unloaded to free iPhone memory for vision");
+    }
     const repo = repoOf(k, id), wasCached = cached[k + ":" + id];
     const sha = (navigator.onLine && !(k === "tts" && id === "device")) ? await remoteSha(repo) : null;
     await LOADERS[k](id);
     if (sha && (!wasCached || updates[k + ":" + id] || !revs[repo])) { revs[repo] = sha; LS.set("amai2.revs", revs); }
     delete updates[k + ":" + id]; renderUpdateBadge();
+    if (!(k === "tts" && id === "device")) { done[k + ":" + id] = true; LS.set("amai2.done", done); }
     selected[k] = id; LS.set("amai2.sel", selected);
     if (k === "text") LS.set("amai2.lastText", id);
     setSlotProgress(k, 1, "Ready");
     try { await navigator.storage.persist(); } catch(e){}
   } catch (e) {
     console.error(e);
-    gerr(`Could not load ${SLOTS[k].title}: ` + (e && e.message ? e.message : e));
+    const why = explainErr(e);
+    errLog.push(new Date().toISOString() + ` load ${k}:${id} failed: ${why}`);
+    gerr(`Could not load ${SLOTS[k].title}: ${why}`);
     setSlotProgress(k, 0, "");
+    const m = $("msg-" + k); if (m) { m.textContent = "⚠ " + why; m.style.color = "var(--red)"; m.scrollIntoView({ block: "center", behavior: "smooth" }); }
   }
   working[k] = false; await refreshSlot(k); renderModelBar(); updateStorage(); updateSteps(); syncComposer();
   if (k === "text" && loaded.text) { if (navigator.onLine) $("tip").classList.remove("hide"); renderChat(); }
@@ -1030,6 +1060,15 @@ function setEngine(which, ver){
   libs = { ...libs, [which]: ver }; LS.set("amai2.libs", libs);
   toast("Updating engine, reloading…"); setTimeout(() => location.reload(), 900);
 }
+$("bDiag").onclick = async () => {
+  let st = ""; try { const e = await navigator.storage.estimate(); st = `${fmtMB(e.usage || 0)} used of ${fmtMB(e.quota || 0)}`; } catch(e){}
+  const r = [`Airplane Mode AI v${APP_VERSION}`, navigator.userAgent, `iOS: ${isIOS} · online: ${navigator.onLine} · SW controlled: ${!!(navigator.serviceWorker && navigator.serviceWorker.controller)}`,
+    `GPU: ${gpuInfo || "none"}`, `Storage: ${st}`, `Engines: webllm ${libs.webllm}, transformers ${libs.tf}`,
+    `Loaded: ${JSON.stringify(loaded)}`, `Downloaded OK: ${JSON.stringify(done)}`, `Partial: ${JSON.stringify(Object.keys(partial).filter(k => partial[k]))}`,
+    "", "Recent errors:", ...(errLog.slice(-12).length ? errLog.slice(-12) : ["(none)"])].join("\n");
+  const d = $("diag"); d.textContent = r; d.classList.remove("hide");
+  navigator.clipboard.writeText(r).then(() => toast("Diagnostics copied"), () => toast("Select and copy the text below"));
+};
 $("bCheck").onclick = () => checkUpdates(false);
 $("bApp").onclick = checkAppUpdate;
 $("bEngLlm").onclick = () => { if (confirm(`Update the text engine to ${engineLatest.webllm}? If it fails to start, the app falls back to the tested version.`)) setEngine("webllm", engineLatest.webllm); };
@@ -1058,7 +1097,9 @@ async function boot(){
   if (navigator.gpu) {
     try {
       const ad = await navigator.gpu.requestAdapter();
-      if (ad) { const i = ad.info || {}; $("deviceInfo").textContent = "GPU: " + ([i.vendor, i.architecture, i.description].filter(Boolean).join(" ") || "WebGPU ready"); }
+      if (ad) { const i = ad.info || {}; gpuF16 = !!(ad.features && ad.features.has && ad.features.has("shader-f16"));
+        gpuInfo = ([i.vendor, i.architecture, i.description].filter(Boolean).join(" ") || "WebGPU ready") + ` · f16 ${gpuF16 ? "yes" : "no"}` + (ad.limits ? ` · maxBuffer ${fmtMB(ad.limits.maxBufferSize || 0)}` : "");
+        $("deviceInfo").textContent = "GPU: " + gpuInfo; }
       else gerr("WebGPU is present but no GPU adapter was found.");
     } catch(e){}
   } else gerr("This browser has no WebGPU, which the text and vision models need. Use Chrome or Edge 113+ on desktop or Android, or Safari 18+.");
