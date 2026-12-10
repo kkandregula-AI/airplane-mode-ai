@@ -159,13 +159,13 @@ dialog::backdrop{background:rgba(3,6,14,.72)}
     <div id="chat" aria-live="polite"></div>
     <div id="preview" class="hide"></div>
     <div class="composer">
-      <button class="ib" id="attachBtn" title="Attach image or video (needs the vision model)">📎</button>
+      <button class="ib" id="attachBtn" title="Include a file: photo, video, PDF or text">📎</button>
       <button class="ib" id="micBtn" title="Speak (needs the speech model)">🎙</button>
       <textarea id="input" rows="1" placeholder="Ask anything…"></textarea>
       <button id="stop" class="ib hide" title="Stop">■</button>
       <button id="send" class="btn">Send</button>
     </div>
-    <input type="file" id="file" accept="image/*,video/*" class="hide">
+    <input type="file" id="file" accept="image/*,video/*,application/pdf,.pdf,text/*,.txt,.md,.csv,.json,.html,.xml,.log,.py,.js,.ts,.java,.c,.cpp,.yaml,.yml" class="hide">
     <div class="toolbar">
       <button class="btn ghost sm" id="bModels">🧩 Models<span id="updDot" class="hide" style="color:var(--amber)"> ●</span></button>
       <button class="btn ghost sm" id="bExport">⤓ Export</button>
@@ -177,7 +177,7 @@ dialog::backdrop{background:rgba(3,6,14,.72)}
 </main>
 
 <footer>
-  Nothing you type, say or show leaves this device. Model files are cached in your browser; no server, no API key.<br>
+  Models run on this device: no server, no API key. Only the optional “Instant” dictation uses your browser’s own speech service.<br>
   Designed &amp; Architected by Krishnamurthy Kandregula · Made by Claude
 </footer>
 
@@ -247,7 +247,7 @@ dialog::backdrop{background:rgba(3,6,14,.72)}
 /* ============================================================
    CONFIG
    ============================================================ */
-const APP_VERSION = "2.2";
+const APP_VERSION = "2.3";
 const DEF_LIBS = { webllm: "0.2.89", tf: "3.7.6" };      // versions this app was tested with
 let WEBLLM_URL, TF_DIST, TF_URL;                          // set by applyLibs() from DEF_LIBS or a user update
 const KOKORO_URL = "https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/dist/kokoro.web.js";
@@ -308,7 +308,7 @@ function md(s){
 }
 const plain = s => s.replace(/```[\s\S]*?```/g, " code block ").replace(/[*`#_>]/g, "").replace(/\s+/g, " ").trim();
 let toastT;
-function toast(m){ const t = $("toast"); t.textContent = m; t.classList.remove("hide"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.add("hide"), 2600); }
+function toast(m, ms = 2600){ const t = $("toast"); t.textContent = m; t.classList.remove("hide"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.add("hide"), ms); }
 function download(name, text, type){
   const url = URL.createObjectURL(new Blob([text], { type: type + ";charset=utf-8" }));
   const a = document.createElement("a"); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
@@ -325,7 +325,7 @@ applyLibs();
 const stripThink = s => s.replace(/<think>[\s\S]*?<\/think>\s*/g, "").replace(/<think>[\s\S]*$/, "");
 const revs = LS.get("amai2.revs", {});                   // repo -> commit sha we downloaded
 const updates = {};                                       // "slot:id" -> {from,to}
-const done = LS.get("amai2.done", {});                    // "slot:id" -> true once a model fully loaded on this device
+const failed = LS.get("amai2.failed", {});                // "slot:id" -> true if the last load attempt failed
 const errLog = []; let gpuF16 = false, gpuInfo = "";
 const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 function explainErr(e){
@@ -464,8 +464,8 @@ async function isCached(slot, id){
       const needle = slot === "tts" ? "Kokoro-82M" : id;
       const c = await caches.open("transformers-cache"); const keys = await c.keys();
       const any = keys.some(r => r.url.includes(needle));
-      cached[key] = any && !!done[key];                 // files present but never finished loading = partial download
-      partial[key] = any && !done[key];
+      cached[key] = any && !failed[key];                // files present, and the last load attempt did not fail
+      partial[key] = any && !!failed[key];              // files present but the last load failed = partial download
     }
   } catch(e){ cached[key] = false; }
   return cached[key];
@@ -481,9 +481,14 @@ const LOADERS = {
   },
   async stt(id){
     const T = await getTF(); const meta = STT_MODELS.find(m => m.id === id);
-    asr = null; sttIsEn = !!meta.en;
-    asr = await T.pipeline("automatic-speech-recognition", id, { progress_callback: progressFor("stt") });
-    loaded.stt = meta.name;
+    asr = null; sttIsEn = !!meta.en; const pc = progressFor("stt"); let dev = "CPU", last = null;
+    const attempts = navigator.gpu ? [{ opts: { device: "webgpu", dtype: { encoder_model: "fp32", decoder_model_merged: "q4" } }, tag: "GPU" }, { opts: { device: "wasm" }, tag: "CPU" }] : [{ opts: { device: "wasm" }, tag: "CPU" }];
+    for (const a of attempts) {
+      try { asr = await T.pipeline("automatic-speech-recognition", id, { ...a.opts, progress_callback: pc }); dev = a.tag; last = null; break; }
+      catch (e) { last = e; errLog.push(new Date().toISOString() + ` whisper ${a.tag} failed: ${explainErr(e)}`); }
+    }
+    if (last) throw last;
+    loaded.stt = meta.name + " · " + dev;
   },
   async tts(id){
     ttsKind = id; LS.set("amai2.ttsKind", id);
@@ -555,6 +560,10 @@ function buildSlots(){
   lang.innerHTML = `<option value="auto">Language: auto</option><option value="english">English</option><option value="telugu">తెలుగు Telugu</option><option value="hindi">हिन्दी Hindi</option>`;
   lang.value = LS.get("amai2.sttLang", "auto"); lang.onchange = () => LS.set("amai2.sttLang", lang.value);
   $("extra-stt").appendChild(lang);
+  const eng = document.createElement("select"); eng.id = "sttEngine"; eng.style.flex = "1 1 100%";
+  eng.innerHTML = `<option value="auto">Engine: Auto (instant when online, Whisper offline)</option><option value="instant">Engine: Instant · browser speech service (needs internet)</option><option value="private">Engine: Private · Whisper on this device</option>`;
+  eng.value = LS.get("amai2.sttEngine", "auto"); eng.onchange = () => LS.set("amai2.sttEngine", eng.value);
+  $("extra-stt").appendChild(eng);
   const kv = document.createElement("select"); kv.id = "kVoice";
   kv.innerHTML = KOKORO_VOICES.map(([v, n]) => `<option value="${v}">Kokoro voice: ${n}</option>`).join("");
   kv.value = kokoroVoice; kv.onchange = () => { kokoroVoice = kv.value; LS.set("amai2.kvoice", kv.value); };
@@ -564,7 +573,7 @@ function buildSlots(){
 async function refreshSlot(k){
   const sel = $("sel-" + k); if (!sel) return;
   const id = sel.value; await isCached(k, id);
-  const isLoaded = loaded[k] && (k === "tts" ? (ttsKind === id) : SLOTS[k].list().find(m => m.id === id)?.name === loaded[k]);
+  const isLoaded = loaded[k] && (k === "tts" ? (ttsKind === id) : (loaded[k] || "").startsWith(SLOTS[k].list().find(m => m.id === id)?.name || "\u0000"));
   const st = $("st-" + k);
   st.textContent = working[k] ? "loading…" : isLoaded ? "✓ ready" : cached[k + ":" + id] ? "on device · not loaded" : partial[k + ":" + id] ? "partial download" : "not downloaded";
   st.className = isLoaded ? "ready" : "";
@@ -575,7 +584,9 @@ async function refreshSlot(k){
   row.classList.toggle("hide", !u || working[k]);
   if (u) $("upmsg-" + k).textContent = `New version available (${(u.from || "").slice(0, 7)} → ${u.to.slice(0, 7)}). Clicking Update replaces the downloaded files.`;
 }
+let ensuring = null;
 function setSlotProgress(k, frac, text){
+  if (ensuring === k) toast(`Loading ${SLOTS[k].title.split(" · ")[0].toLowerCase()}… ${Math.round(frac * 100)}%`, 6000);
   const b = $("bar-" + k), m = $("msg-" + k); if (b) b.style.width = Math.round(frac * 100) + "%"; if (m) m.textContent = text || "";
 }
 async function loadSlot(k){
@@ -594,7 +605,7 @@ async function loadSlot(k){
     await LOADERS[k](id);
     if (sha && (!wasCached || updates[k + ":" + id] || !revs[repo])) { revs[repo] = sha; LS.set("amai2.revs", revs); }
     delete updates[k + ":" + id]; renderUpdateBadge();
-    if (!(k === "tts" && id === "device")) { done[k + ":" + id] = true; LS.set("amai2.done", done); }
+    delete failed[k + ":" + id]; LS.set("amai2.failed", failed);
     selected[k] = id; LS.set("amai2.sel", selected);
     if (k === "text") LS.set("amai2.lastText", id);
     setSlotProgress(k, 1, "Ready");
@@ -603,12 +614,22 @@ async function loadSlot(k){
     console.error(e);
     const why = explainErr(e);
     errLog.push(new Date().toISOString() + ` load ${k}:${id} failed: ${why}`);
+    failed[k + ":" + id] = true; LS.set("amai2.failed", failed);
     gerr(`Could not load ${SLOTS[k].title}: ${why}`);
     setSlotProgress(k, 0, "");
     const m = $("msg-" + k); if (m) { m.textContent = "⚠ " + why; m.style.color = "var(--red)"; m.scrollIntoView({ block: "center", behavior: "smooth" }); }
   }
   working[k] = false; await refreshSlot(k); renderModelBar(); updateStorage(); updateSteps(); syncComposer();
   if (k === "text" && loaded.text) { if (navigator.onLine) $("tip").classList.remove("hide"); renderChat(); }
+}
+async function ensure(k){
+  if (loaded[k]) return true;
+  buildSlotsIfNeeded();
+  const id = $("sel-" + k).value; await isCached(k, id); const key = k + ":" + id;
+  if (!cached[key]) { toast(partial[key] ? "Finish the download first (tap Resume)" : "Download this model once first"); openModels(); return false; }
+  ensuring = k; try { await loadSlot(k); } finally { ensuring = null; }
+  if (!loaded[k]) { openModels(); return false; }
+  toast("Ready"); return true;
 }
 const gerr = m => { const e = $("globalErr"); e.textContent = m; e.classList.toggle("hide", !m); };
 function openModels(){ buildSlotsIfNeeded(); $("dModels").showModal(); }
@@ -649,27 +670,46 @@ if ("speechSynthesis" in window) speechSynthesis.getVoices();
 /* ============================================================
    SPEECH IN
    ============================================================ */
-let rec = null, recChunks = [], recStream = null;
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let sr = null, srOn = false, rec = null, recChunks = [], recStream = null;
+const setMic = (on, txt) => { const b = $("micBtn"); b.classList.toggle("rec", on); b.textContent = txt || (on ? "■" : "🎙"); };
+function dictLang(){ const l = $("sttLang") ? $("sttLang").value : "auto"; return l === "telugu" ? "te-IN" : l === "hindi" ? "hi-IN" : l === "english" ? "en-IN" : (navigator.language || "en-IN"); }
+function startInstant(){
+  const base = $("input").value ? $("input").value + " " : ""; let fin = "";
+  sr = new SR(); sr.lang = dictLang(); sr.interimResults = true; sr.continuous = false;
+  sr.onresult = e => { let it = ""; for (let i = e.resultIndex; i < e.results.length; i++) { const r = e.results[i]; if (r.isFinal) fin += r[0].transcript; else it += r[0].transcript; } $("input").value = base + fin + it; autosize(); };
+  sr.onerror = e => {
+    srOn = false; setMic(false);
+    if (e.error === "not-allowed" || e.error === "service-not-allowed") toast("Allow microphone and speech access for this site");
+    else if (e.error === "network" || e.error === "language-not-supported") { toast("Instant dictation unavailable, using private Whisper"); startWhisper(); }
+  };
+  sr.onend = () => { const was = srOn; srOn = false; setMic(false); if (was && voiceMode && $("input").value.trim()) ask(true); };
+  try { sr.start(); srOn = true; setMic(true); } catch(e){ startWhisper(); }
+}
 async function toggleMic(){
+  if (srOn && sr) { sr.stop(); return; }
   if (rec && rec.state === "recording") { rec.stop(); return; }
-  if (!asr) { toast("Load the speech model first"); openModels(); return; }
-  try { recStream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
-  catch(e){ return toast("Microphone permission is needed"); }
   stopSpeak();
+  const eng = LS.get("amai2.sttEngine", "auto");
+  if (SR && (eng === "instant" || (eng === "auto" && navigator.onLine))) return startInstant();
+  startWhisper();
+}
+async function startWhisper(){
+  if (!asr && !(await ensure("stt"))) return;
+  try { recStream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch(e){ return toast("Microphone permission is needed"); }
   rec = new MediaRecorder(recStream); recChunks = [];
   rec.ondataavailable = e => e.data.size && recChunks.push(e.data);
   rec.onstop = async () => {
-    recStream.getTracks().forEach(t => t.stop());
-    $("micBtn").classList.remove("rec"); $("micBtn").textContent = "⏳";
+    recStream.getTracks().forEach(t => t.stop()); setMic(false, "⏳"); const ph = $("input").placeholder; $("input").placeholder = "Transcribing on this device…";
     try { await transcribe(new Blob(recChunks, { type: rec.mimeType })); } catch(e){ console.error(e); toast("Could not transcribe that"); }
-    $("micBtn").textContent = "🎙";
+    setMic(false); $("input").placeholder = ph;
   };
-  rec.start(); $("micBtn").classList.add("rec"); $("micBtn").textContent = "■";
+  rec.start(); setMic(true);
 }
 async function transcribe(blob){
   const ac = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
   const audio = await ac.decodeAudioData(await blob.arrayBuffer()); const data = audio.getChannelData(0); ac.close();
-  const opts = { chunk_length_s: 30, stride_length_s: 5 };
+  const opts = {}; if (data.length > 28 * 16000) { opts.chunk_length_s = 30; opts.stride_length_s = 5; }
   if (!sttIsEn) { opts.task = "transcribe"; const l = $("sttLang") ? $("sttLang").value : "auto"; if (l !== "auto") opts.language = l; }
   const r = await asr(data, opts); const text = (r.text || "").trim();
   if (!text) return toast("Did not catch that");
@@ -680,16 +720,40 @@ async function transcribe(blob){
 /* ============================================================
    ATTACH (image / video)
    ============================================================ */
-$("attachBtn").onclick = () => { if (!vmodel) { toast("Load the vision model first"); openModels(); return; } $("file").click(); };
-$("file").onchange = async e => {
-  const f = e.target.files[0]; e.target.value = ""; if (!f) return;
-  try {
-    toast("Reading " + (f.type.startsWith("video") ? "video frames…" : "image…"));
-    const frames = f.type.startsWith("video") ? await extractFrames(f, 4) : [{ blob: await toJpeg(f), t: null }];
+$("attachBtn").onclick = () => $("file").click();
+$("file").onchange = async e => { const f = e.target.files[0]; e.target.value = ""; if (f) { try { await handleFile(f); } catch (err) { console.error(err); errLog.push("file: " + explainErr(err)); toast("Could not read that file"); } } };
+const TEXT_EXT = new Set(["txt","md","csv","json","html","xml","log","py","js","ts","java","c","cpp","yaml","yml","tsv","rtf","ini","sql"]);
+const DOC_MAX = 7000;                                   // characters passed to the small text model
+let doc = null;
+const PDFJS = "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/";
+async function pdfText(file){
+  warmUrls([PDFJS + "pdf.min.mjs", PDFJS + "pdf.worker.min.mjs"]);
+  const pdfjs = await import(PDFJS + "pdf.min.mjs"); pdfjs.GlobalWorkerOptions.workerSrc = PDFJS + "pdf.worker.min.mjs";
+  const pdf = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise; let out = "";
+  for (let i = 1; i <= Math.min(pdf.numPages, 40) && out.length < DOC_MAX * 1.5; i++) {
+    const tc = await (await pdf.getPage(i)).getTextContent(); out += tc.items.map(t => t.str).join(" ") + "\n";
+  }
+  return out;
+}
+async function handleFile(f){
+  const name = f.name || "file", ext = (name.split(".").pop() || "").toLowerCase();
+  if (f.type.startsWith("image/") || f.type.startsWith("video/")) {
+    if (!(await ensure("vlm"))) return;
+    const isVid = f.type.startsWith("video/"); toast(isVid ? "Reading video frames…" : "Reading image…");
+    const frames = isVid ? await extractFrames(f, 4) : [{ blob: await toJpeg(f), t: null }];
     frames.forEach(fr => fr.url = URL.createObjectURL(fr.blob));
-    clearAttach(); attach = { kind: f.type.startsWith("video") ? "video" : "image", name: f.name, frames }; renderPreview();
-  } catch (err) { console.error(err); toast("Could not read that file"); }
-};
+    clearAttach(); doc = null; attach = { kind: isVid ? "video" : "image", name, frames }; renderPreview(); return;
+  }
+  let text;
+  if (f.type === "application/pdf" || ext === "pdf") { toast("Reading PDF…", 6000); text = await pdfText(f); }
+  else if (f.type.startsWith("text/") || TEXT_EXT.has(ext)) text = await f.text();
+  else return toast("Use an image, video, PDF or text file");
+  text = text.replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim();
+  if (!text) return toast("No readable text found (scanned PDFs have no text layer)");
+  clearAttach(); doc = { name, text: text.slice(0, DOC_MAX), full: text.length, truncated: text.length > DOC_MAX }; renderPreview();
+  toast(doc.truncated ? `Using the first ${fmtN(DOC_MAX)} of ${fmtN(text.length)} characters (the small model's memory is limited)` : "File included", 4000);
+}
+const docPrompt = () => doc ? `\n\nThe user included a file named "${doc.name}". Answer using its content. Say so if the answer is not in it.\n<file>\n${doc.text}\n</file>` : "";
 async function toJpeg(blob, maxSide = 640){
   const bmp = await createImageBitmap(blob); const s = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
   const c = document.createElement("canvas"); c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s);
@@ -713,13 +777,20 @@ async function extractFrames(file, n){
 }
 function renderPreview(){
   const p = $("preview"); p.innerHTML = "";
-  if (!attach) return p.classList.add("hide");
+  if (!attach && !doc) { p.classList.add("hide"); $("input").placeholder = MODES[mode].ph; return; }
   p.classList.remove("hide");
-  attach.frames.forEach(f => { const d = document.createElement("div"); d.className = "th"; d.innerHTML = `<img src="${f.url}" alt="">${f.t != null ? `<i>${f.t.toFixed(1)}s</i>` : ""}`; p.appendChild(d); });
-  const x = document.createElement("button"); x.className = "x"; x.textContent = "✕ Remove"; x.onclick = clearAttach; p.appendChild(x);
-  $("input").placeholder = attach.kind === "video" ? "Ask about this video (or leave empty to describe)" : "Ask about this image (or leave empty to describe)";
+  if (attach) {
+    attach.frames.forEach(f => { const d = document.createElement("div"); d.className = "th"; d.innerHTML = `<img src="${f.url}" alt="">${f.t != null ? `<i>${f.t.toFixed(1)}s</i>` : ""}`; p.appendChild(d); });
+    const x = document.createElement("button"); x.className = "x"; x.textContent = "✕ Remove"; x.onclick = clearAttach; p.appendChild(x);
+    $("input").placeholder = attach.kind === "video" ? "Ask about this video (or leave empty to describe)" : "Ask about this image (or leave empty to describe)";
+  } else {
+    const c = document.createElement("span"); c.className = "x"; c.style.cursor = "default";
+    c.textContent = `📄 ${doc.name} · ${fmtN(doc.full)} chars${doc.truncated ? " (first " + fmtN(DOC_MAX) + " used)" : ""}`; p.appendChild(c);
+    const x = document.createElement("button"); x.className = "x"; x.textContent = "✕ Remove"; x.onclick = () => { doc = null; renderPreview(); }; p.appendChild(x);
+    $("input").placeholder = "Ask about this file (or leave empty to summarize)";
+  }
 }
-function clearAttach(){ if (attach) attach.frames.forEach(f => URL.revokeObjectURL(f.url)); attach = null; renderPreview(); $("input").placeholder = MODES[mode].ph; }
+function clearAttach(){ if (attach) attach.frames.forEach(f => URL.revokeObjectURL(f.url)); attach = null; renderPreview(); }
 
 /* ============================================================
    CHAT
@@ -779,8 +850,7 @@ function renderModes(){
   if (!attach) $("input").placeholder = MODES[mode].ph;
 }
 function syncComposer(){
-  const ready = !!engine || !!vmodel;
-  $("send").disabled = busy || !ready;
+  $("send").disabled = busy;
   $("input").disabled = false;
 }
 const autosize = () => { const t = $("input"); t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, 140) + "px"; };
@@ -791,13 +861,14 @@ function endBusy(){ busy = false; $("stop").classList.add("hide"); syncComposer(
 async function ask(fromVoice){
   if (busy) return;
   const text = $("input").value.trim(); const hasAtt = !!attach;
-  if (!text && !hasAtt) return;
-  if (hasAtt && !vmodel) { toast("Load the vision model first"); return openModels(); }
-  if (!hasAtt && !engine) { toast("Load a text model first"); return openModels(); }
+  if (!text && !hasAtt && !doc) return;
+  if (hasAtt && !vmodel && !(await ensure("vlm"))) return;
+  if (!hasAtt && !engine && !(await ensure("text"))) return;
+  const q = text || (doc && !hasAtt ? "Summarize this file." : "");
   startBusy(); stopSpeak();
   $("input").value = ""; autosize();
   if (!history.length) $("chat").innerHTML = "";
-  const u = { role:"user", content:text, ts:Date.now(), mode, attach: hasAtt ? `${attach.kind}: ${attach.name}` : undefined };
+  const u = { role:"user", content:q, ts:Date.now(), mode, attach: hasAtt ? `${attach.kind}: ${attach.name}` : (doc ? `file: ${doc.name}` : undefined) };
   history.push(u);
   const uBubble = addBubble(hasAtt ? { ...u, thumbs: attach.frames.map(f => f.url) } : u);
   const a = { role:"assistant", content:"", ts:Date.now(), mode, model: hasAtt ? loaded.vlm : loaded.text, calls:0, offline:false };
@@ -821,7 +892,7 @@ async function ask(fromVoice){
 }
 
 async function runText(text, a, paint){
-  const msgs = [{ role:"system", content: MODES[mode].sys }, ...history.slice(-9, -1).map(e => ({ role: e.role === "user" ? "user" : "assistant", content: e.content || "" })).filter(m => m.content)];
+  const msgs = [{ role:"system", content: MODES[mode].sys + docPrompt() }, ...history.slice(-9, -1).map(e => ({ role: e.role === "user" ? "user" : "assistant", content: e.content || "" })).filter(m => m.content)];
   const stream = await engine.chat.completions.create({ messages: msgs, stream: true, stream_options: { include_usage: true }, temperature: 0.7, max_tokens: 700 });
   let chunks = 0, raw = "";
   for await (const c of stream) {
@@ -1064,7 +1135,7 @@ $("bDiag").onclick = async () => {
   let st = ""; try { const e = await navigator.storage.estimate(); st = `${fmtMB(e.usage || 0)} used of ${fmtMB(e.quota || 0)}`; } catch(e){}
   const r = [`Airplane Mode AI v${APP_VERSION}`, navigator.userAgent, `iOS: ${isIOS} · online: ${navigator.onLine} · SW controlled: ${!!(navigator.serviceWorker && navigator.serviceWorker.controller)}`,
     `GPU: ${gpuInfo || "none"}`, `Storage: ${st}`, `Engines: webllm ${libs.webllm}, transformers ${libs.tf}`,
-    `Loaded: ${JSON.stringify(loaded)}`, `Downloaded OK: ${JSON.stringify(done)}`, `Partial: ${JSON.stringify(Object.keys(partial).filter(k => partial[k]))}`,
+    `Loaded: ${JSON.stringify(loaded)}`, `Last load failed for: ${JSON.stringify(Object.keys(failed))}`, `Partial: ${JSON.stringify(Object.keys(partial).filter(k => partial[k]))}`,
     "", "Recent errors:", ...(errLog.slice(-12).length ? errLog.slice(-12) : ["(none)"])].join("\n");
   const d = $("diag"); d.textContent = r; d.classList.remove("hide");
   navigator.clipboard.writeText(r).then(() => toast("Diagnostics copied"), () => toast("Select and copy the text below"));
