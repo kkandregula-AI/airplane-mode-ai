@@ -19,7 +19,7 @@
   --sans:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans","Noto Sans Telugu","Noto Sans Devanagari",sans-serif;
 }
 *{box-sizing:border-box;margin:0;padding:0}
-html,body{height:100%}
+html,body{height:100%;max-width:100%;overflow-x:hidden}
 body{background:var(--bg);color:var(--text);font-family:var(--sans);font-size:15px;line-height:1.5;
   background-image:radial-gradient(900px 400px at 85% -10%,rgba(106,168,255,.14),transparent 60%),radial-gradient(700px 360px at -10% 110%,rgba(255,176,32,.08),transparent 60%);
   display:flex;flex-direction:column;min-height:100dvh;padding-top:env(safe-area-inset-top)}
@@ -36,6 +36,26 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px;pa
 .pill.off i{animation:blink 1.4s infinite}
 @keyframes blink{50%{opacity:.25}}
 
+/* start screen + navigation */
+body.in-start #modelbar, body.in-start main, body.in-start #bBack, body.in-start #bMenu{display:none}
+body:not(.in-start) #start{display:none}
+body:not(.in-start) .brand small{display:none}
+#start{max-width:900px;width:100%;margin:0 auto;padding:8px 16px 16px;display:flex;flex-direction:column;gap:12px;flex:1;min-width:0}
+.scard{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:8px}
+.scard h2{font-size:18px}
+.scard label{font-family:var(--mono);font-size:10.5px;letter-spacing:1px;color:var(--mute);margin-top:6px}
+.scard select{width:100%;font-size:15px;padding:12px 10px}
+.scard .pdesc{color:var(--mute);font-size:13px}
+.scard .loads{font-size:13px;background:var(--panel2);border:1px dashed var(--line);border-radius:10px;padding:8px 10px}
+.scard .btn.go{padding:14px 16px;font-size:16px;margin-top:6px}
+#hTitle{font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+header .left,header .right{display:flex;align-items:center;gap:8px;min-width:0}
+header .left{flex:1}
+#dMenu .db{display:grid;gap:8px}
+#dMenu .btn{width:100%;text-align:left;padding:12px 14px;font-size:14px}
+body:not(.in-start) .tile small{display:none}
+body:not(.in-start) .tile{padding:6px 8px}
+body:not(.in-start) .tile span{font-size:14px}
 /* model bar */
 #modelbar{max-width:900px;width:100%;margin:0 auto;padding:0 16px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .mainmodel{display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:6px 12px;cursor:pointer;min-width:0}
@@ -47,7 +67,7 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px;pa
 .mini{font-size:11.5px;color:var(--mute);border:1px solid var(--line);border-radius:999px;padding:4px 9px;white-space:nowrap}
 .mini.ready{color:var(--text);border-color:rgba(61,220,151,.45)}
 
-main{flex:1;display:flex;flex-direction:column;gap:10px;width:100%;max-width:900px;margin:0 auto;padding:10px 16px 8px}
+main{min-width:0;flex:1;display:flex;flex-direction:column;gap:10px;width:100%;max-width:900px;margin:0 auto;padding:10px 16px 8px}
 .tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 .tile{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 10px;cursor:default;min-width:0}
 .tile.click{cursor:pointer}
@@ -56,8 +76,8 @@ main{flex:1;display:flex;flex-direction:column;gap:10px;width:100%;max-width:900
 .tile small{display:block;font-family:var(--mono);font-size:10px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .good{color:var(--green)} .warn{color:var(--amber)}
 
-#chatwrap{flex:1;display:flex;flex-direction:column;gap:8px}
-.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none;align-items:center}
+#chatwrap{flex:1;display:flex;flex-direction:column;gap:8px;min-width:0;max-width:100%}
+.chips{display:flex;gap:6px;max-width:100%;min-width:0;overflow-x:auto;padding-bottom:2px;scrollbar-width:none;align-items:center}
 .chips::-webkit-scrollbar{display:none}
 .chip{flex:none;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:12.5px;cursor:pointer;color:var(--mute)}
 .chip.active{border-color:var(--amber);color:var(--amber);background:rgba(255,176,32,.08)}
@@ -138,30 +158,55 @@ dialog::backdrop{background:rgba(3,6,14,.72)}
 .daybar div.b{height:8px;border-radius:4px;background:var(--panel2);overflow:hidden}
 .daybar div.b i{display:block;height:100%;background:var(--blue)}
 #toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--text);color:#0a1020;padding:9px 16px;border-radius:999px;font-size:13px;font-weight:600;z-index:99;max-width:90vw;text-align:center}
-@media(max-width:560px){.tiles{grid-template-columns:repeat(2,1fr)}.brand small{display:none}.mainmodel .nm{max-width:48vw}}
+@media(max-width:560px){body:not(.in-start) .tiles{grid-template-columns:repeat(4,1fr);gap:6px}body:not(.in-start) .tile b{font-size:8px;letter-spacing:.3px}body:not(.in-start) .tile span{font-size:12.5px}
+body:not(.in-start) .logo{display:none}body:not(.in-start) #pilltxt{display:none}body:not(.in-start) .pill{padding:8px}#bBack{white-space:nowrap}header{padding:10px 12px 4px}.tiles{grid-template-columns:repeat(2,1fr)}.brand small{display:none}.mainmodel .nm{max-width:48vw}}
 </style>
 </head>
 <body>
 <header>
-  <div class="brand">
-    <div class="logo">✈️</div>
-    <div><h1>Airplane Mode AI</h1><small>Private AI · text, voice &amp; vision on your device</small></div>
+  <div class="left">
+    <button class="btn ghost sm" id="bBack" aria-label="Back to start">‹ Home</button>
+    <div class="brand">
+      <div class="logo">✈️</div>
+      <div><h1 id="hTitle">Airplane Mode AI</h1><small>Private AI · text, voice &amp; vision on your device</small></div>
+    </div>
   </div>
-  <div id="pill" class="pill on"><i></i><span id="pilltxt">ONLINE</span></div>
+  <div class="right">
+    <div id="pill" class="pill on"><i></i><span id="pilltxt">ONLINE</span></div>
+    <button class="btn ghost sm" id="bMenu" aria-label="Menu">☰</button>
+  </div>
 </header>
+
+<div id="crash" class="tip hide" style="color:var(--red);border-color:rgba(255,107,107,.5);background:rgba(255,107,107,.08);max-width:868px;width:calc(100% - 32px);margin:6px auto 0"></div>
+
+<section id="start">
+  <div class="scard">
+    <h2>What do you want to do?</h2>
+    <label for="purpose">PURPOSE</label>
+    <select id="purpose"></select>
+    <div class="pdesc" id="pDesc"></div>
+    <label for="pModel" id="pModelLbl">MODEL</label>
+    <select id="pModel"></select>
+    <div id="pSpeechWrap" class="hide"><label for="pSpeech">SPEECH INPUT</label><select id="pSpeech" style="margin-top:6px"></select></div>
+    <div class="loads" id="pLoads"></div>
+    <div class="bar"><div id="pBar"></div></div>
+    <div class="sm-msg" id="pMsg"></div>
+    <button class="btn go" id="pStart">Start</button>
+  </div>
+  <div class="row"><button class="btn ghost sm" id="pManage">🧩 Downloaded models &amp; updates</button></div>
+</section>
 
 <div id="modelbar"></div>
 
 <main>
   <section class="tiles" aria-label="Status">
     <div class="tile"><b>LINK</b><span id="tLink" class="good">ONLINE</span><small id="tLinkSub">&nbsp;</small></div>
-    <div class="tile"><b>NET CALLS · LAST ANSWER</b><span id="tNet">—</span><small id="tNetSub">&nbsp;</small></div>
+    <div class="tile"><b>NET CALLS</b><span id="tNet">—</span><small id="tNetSub">&nbsp;</small></div>
     <div class="tile"><b>SPEED</b><span id="tSpeed">—</span><small id="tSpeedSub">&nbsp;</small></div>
-    <div class="tile click" id="tileTok" title="Open usage details"><b>TOKENS · THIS SESSION</b><span id="tTok">0</span><small id="tTokSub">all-time 0</small></div>
+    <div class="tile click" id="tileTok" title="Open usage details"><b>TOKENS</b><span id="tTok">0</span><small id="tTokSub">all-time 0</small></div>
   </section>
 
   <section id="chatwrap">
-    <div id="crash" class="tip hide" style="color:var(--red);border-color:rgba(255,107,107,.5);background:rgba(255,107,107,.08)"></div>
     <div id="tip" class="tip hide">✈️ Ready. Turn off Wi-Fi and mobile data, then ask a question. Everything runs on this device.</div>
     <div class="chips" id="modes" role="tablist" aria-label="Mode"></div>
     <div id="chat" aria-live="polite"></div>
@@ -174,13 +219,7 @@ dialog::backdrop{background:rgba(3,6,14,.72)}
       <button id="send" class="btn">Send</button>
     </div>
     <input type="file" id="file" accept="image/*,video/*,application/pdf,.pdf,text/*,.txt,.md,.csv,.json,.html,.xml,.log,.py,.js,.ts,.java,.c,.cpp,.yaml,.yml" class="hide">
-    <div class="toolbar">
-      <button class="btn ghost sm" id="bModels">🧩 Models<span id="updDot" class="hide" style="color:var(--amber)"> ●</span></button>
-      <button class="btn ghost sm" id="bExport">⤓ Export</button>
-      <button class="btn ghost sm" id="bUsage">📊 Usage</button>
-      <button class="btn ghost sm" id="bClear">Clear chat</button>
-      <button class="btn ghost sm hide" id="bInstall">Install app</button>
-    </div>
+
   </section>
 </main>
 
@@ -188,6 +227,18 @@ dialog::backdrop{background:rgba(3,6,14,.72)}
   Models run on this device: no server, no API key. Only the optional “Instant” dictation uses your browser’s own speech service.<br>
   Designed &amp; Architected by Krishnamurthy Kandregula · Made by Claude
 </footer>
+
+<dialog id="dMenu">
+  <div class="dh"><h2>Menu</h2><button class="btn ghost sm" data-close>Close</button></div>
+  <div class="db">
+    <button class="btn ghost" id="bHome" data-close>🏠 Change purpose or model</button>
+    <button class="btn ghost" id="bExport" data-close>⤓ Export questions &amp; answers</button>
+    <button class="btn ghost" id="bUsage" data-close>📊 Token usage</button>
+    <button class="btn ghost" id="bModels" data-close>🧩 Downloaded models &amp; updates<span id="updDot" class="hide" style="color:var(--amber)"> ●</span></button>
+    <button class="btn ghost" id="bClear" data-close>🗑 Clear chat</button>
+    <button class="btn ghost hide" id="bInstall" data-close>⬇ Install app</button>
+  </div>
+</dialog>
 
 <!-- MODELS -->
 <dialog id="dModels">
@@ -255,7 +306,7 @@ dialog::backdrop{background:rgba(3,6,14,.72)}
 /* ============================================================
    CONFIG
    ============================================================ */
-const APP_VERSION = "2.8";
+const APP_VERSION = "3.0";
 const DEF_LIBS = { webllm: "0.2.89", tf: "3.7.6" };      // versions this app was tested with
 let WEBLLM_URL, TF_DIST, TF_URL;                          // set by applyLibs() from DEF_LIBS or a user update
 const KOKORO_URL = "https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/dist/kokoro.web.js";
@@ -367,6 +418,13 @@ let sttIsEn = true, ttsKind = LS.get("amai2.ttsKind", "device"), kokoroVoice = L
 let mode = LS.get("amai2.mode", "tutor"); if (!MODES[mode]) mode = "tutor";
 let history = LS.get("amai2.history", []);
 let voiceMode = LS.get("amai2.voiceMode", false);
+let purpose = LS.get("amai2.purpose", "chat"), starting = false;
+const PURPOSES = {
+  chat:  { icon:"💬", name:"Chat, write & learn", slot:"text", desc:"Ask questions, draft, brainstorm, write code. Loads one text model and nothing else.", ph:"Ask anything…", tip:"Type a question below. Tap 🎙 to dictate." },
+  talk:  { icon:"🎙", name:"Talk to it (voice)", slot:"text", desc:"Speak your question and hear the answer. Loads one text model. Dictation uses your browser's speech service, or Whisper if you pick it below.", ph:"Tap 🎙 and speak…", tip:"Tap 🎙 and speak. The answer is read aloud." },
+  doc:   { icon:"📄", name:"Read a PDF or text file", slot:"text", desc:"Attach a PDF or text file and ask about it. Loads one text model and nothing else.", ph:"Ask about the file…", tip:"Tap 📎 to add a PDF or text file, then ask." },
+  photo: { icon:"🖼", name:"Look at or fix a photo", slot:"vlm", desc:"Describe a photo or video, or brighten and fix a photo. Loads one vision model only (no text model).", ph:"Ask about the photo, or say “make it brighter”…", tip:"Tap 📎 to add a photo or video, then ask. Try “make it brighter”." },
+};
 let busy = false, attach = null, interruptVision = null;
 const cached = {}, partial = {};                                       // cached["slot:id"] = bool
 
@@ -435,16 +493,14 @@ $("bInstall").onclick = async () => { if (!deferredPrompt) return; deferredPromp
    ============================================================ */
 function renderModelBar(){
   const bar = $("modelbar"); bar.innerHTML = "";
+  const P = PURPOSES[purpose] || PURPOSES.chat, k = P.slot;
   const main = document.createElement("div");
-  main.className = "mainmodel " + (working.text ? "working" : loaded.text ? "ready" : "");
-  main.innerHTML = `<i class="dot"></i><div><span class="lbl">${working.text ? "LOADING…" : "ACTIVE MODEL · TEXT"}</span><span class="nm">${esc(loaded.text || "No model loaded · tap to choose")}</span></div>`;
-  main.onclick = openModels; bar.appendChild(main);
-  const extras = [["stt","🎙"],["tts","🔊"],["vlm","👁"]];
-  for (const [k, ic] of extras) {
-    const m = document.createElement("span");
-    const name = k === "tts" && ttsKind === "device" ? "Device voice" : loaded[k];
-    m.className = "mini" + (loaded[k] || (k === "tts" && ttsKind === "device") ? " ready" : "");
-    m.textContent = `${ic} ${name || "off"}`; m.onclick = openModels; bar.appendChild(m);
+  main.className = "mainmodel " + (working[k] ? "working" : loaded[k] ? "ready" : "");
+  main.innerHTML = `<i class="dot"></i><div><span class="lbl">${working[k] ? "LOADING…" : "ACTIVE MODEL · " + (k === "vlm" ? "VISION" : "TEXT")}</span><span class="nm">${esc(loaded[k] || "No model loaded · tap to choose")}</span></div>`;
+  main.onclick = goHome; bar.appendChild(main);
+  for (const [kk, ic] of [["stt","🎙"],["tts","🔊"],["text","🧠"],["vlm","👁"]]) {
+    if (kk === k || !loaded[kk] || (kk === "tts" && ttsKind === "device")) continue;
+    const m = document.createElement("span"); m.className = "mini ready"; m.textContent = `${ic} ${loaded[kk]}`; m.onclick = goHome; bar.appendChild(m);
   }
 }
 
@@ -490,7 +546,11 @@ const LOADERS = {
     if (!webllm) throw new Error("The text library is not loaded yet. Connect once and reload.");
     if (engine) { await engine.unload(); engine = null; loaded.text = null; }
     const p = progressFor("text");
-    engine = await webllm.CreateMLCEngine(id, { initProgressCallback: r => setSlotProgress("text", r.progress || 0, r.text || "") });
+    const cb = { initProgressCallback: r => setSlotProgress("text", r.progress || 0, r.text || "") };
+    if (isIOS) {                                     // a smaller context window means a smaller KV cache: much less memory
+      try { engine = await webllm.CreateMLCEngine(id, cb, { context_window_size: 2048 }); }
+      catch (e) { engine = await webllm.CreateMLCEngine(id, cb); }
+    } else engine = await webllm.CreateMLCEngine(id, cb);
     loaded.text = (availableText.find(m => m.id === id) || TEXT_MODELS.find(m => m.id === id) || { name: id }).name;
   },
   async stt(id){
@@ -571,6 +631,7 @@ function buildSlots(){
     if (want && [...sel.options].some(o => o.value === want)) sel.value = want;
     else if (k === "vlm") sel.value = (isIOS ? VLM_MODELS[0] : VLM_MODELS[1]).id;
     else if (k === "stt" && isIOS) sel.value = STT_MODELS[0].id;
+    else if (k === "text" && isIOS) sel.value = (selected.text && [...sel.options].some(o => o.value === selected.text) && !crashes["text:" + selected.text]) ? selected.text : TEXT_MODELS[0].id;
     else if (k === "text") sel.value = (TEXT_MODELS[2] && [...sel.options].find(o => o.value === TEXT_MODELS[2].id)) ? TEXT_MODELS[2].id : (sel.options[0] ? sel.options[0].value : "");
     if (k === "tts") sel.value = ttsKind;
     sel.onchange = async () => {
@@ -589,6 +650,12 @@ function buildSlots(){
   eng.innerHTML = `<option value="auto">Engine: Auto (instant when online, Whisper offline)</option><option value="instant">Engine: Instant · browser speech service (needs internet)</option><option value="private">Engine: Private · Whisper on this device</option>`;
   eng.value = LS.get("amai2.sttEngine", "auto"); eng.onchange = () => LS.set("amai2.sttEngine", eng.value);
   $("extra-stt").appendChild(eng);
+  if (isIOS) {
+    const big = LS.get("amai2.big", false), b = document.createElement("button"); b.className = "btn sm";
+    b.textContent = big ? "Hide larger models (safer)" : "Show larger models (may crash iPhones)";
+    b.onclick = () => { LS.set("amai2.big", !big); location.reload(); };
+    $("extra-text").appendChild(b);
+  }
   if (isIOS) { const h = document.createElement("div"); h.className = "sm-msg"; h.style.flex = "1 1 100%"; h.textContent = "iPhone tip: Instant dictation needs no download and is the most reliable. Whisper is optional, for fully offline use."; $("extra-stt").appendChild(h); }
   const kv = document.createElement("select"); kv.id = "kVoice";
   kv.innerHTML = KOKORO_VOICES.map(([v, n]) => `<option value="${v}">Kokoro voice: ${n}</option>`).join("");
@@ -614,6 +681,7 @@ let ensuring = null;
 function setSlotProgress(k, frac, text){
   if (ensuring === k) toast(`Loading ${SLOTS[k].title.split(" · ")[0].toLowerCase()}… ${Math.round(frac * 100)}%`, 6000);
   const b = $("bar-" + k), m = $("msg-" + k); if (b) b.style.width = Math.round(frac * 100) + "%"; if (m) m.textContent = text || "";
+  if (starting) { $("pBar").style.width = Math.round(frac * 100) + "%"; $("pMsg").style.color = ""; $("pMsg").textContent = `Loading… ${Math.round(frac * 100)}% ${text || ""}`.slice(0, 160); }
 }
 async function loadSlot(k){
   const sel = $("sel-" + k), id = sel.value;
@@ -771,7 +839,7 @@ async function transcribe(blob){
 $("attachBtn").onclick = () => $("file").click();
 $("file").onchange = async e => { const f = e.target.files[0]; e.target.value = ""; if (f) { try { await handleFile(f); } catch (err) { console.error(err); errLog.push("file: " + explainErr(err)); toast("Could not read that file"); } } };
 const TEXT_EXT = new Set(["txt","md","csv","json","html","xml","log","py","js","ts","java","c","cpp","yaml","yml","tsv","rtf","ini","sql"]);
-const DOC_MAX = 7000;                                   // characters passed to the small text model
+const DOC_MAX = isIOS ? 4000 : 7000;                                   // characters passed to the small text model
 let doc = null;
 const PDFJS = "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/legacy/build/";
 async function pdfText(file){
@@ -786,6 +854,9 @@ async function pdfText(file){
 }
 async function handleFile(f){
   const name = f.name || "file", ext = (name.split(".").pop() || "").toLowerCase();
+  const isMedia = f.type.startsWith("image/") || f.type.startsWith("video/");
+  if (purpose === "photo" && !isMedia) return toast("This purpose is for photos and videos. Tap ‹ Home and choose “Read a PDF or text file”.", 5000);
+  if (purpose !== "photo" && isMedia) return toast("Photos need the vision model. Tap ‹ Home and choose “Look at or fix a photo”.", 5000);
   if (f.type.startsWith("image/") || f.type.startsWith("video/")) {
     const isVid = f.type.startsWith("video/"); toast(isVid ? "Reading video frames…" : "Reading image…");
     clearAttach(); doc = null;
@@ -1053,6 +1124,7 @@ async function ask(fromVoice){
   if (busy) return;
   const text = $("input").value.trim(); const hasAtt = !!attach;
   if (!text && !hasAtt && !doc) return;
+  if (purpose === "photo" && !hasAtt) return toast("Add a photo or video first (tap 📎).");
   if (hasAtt && attach.kind === "image" && text) { const ops = imageIntent(text); if (ops) return editByCommand(text, ops); }
   if (hasAtt && !visionReady() && !(await ensure("vlm"))) return;
   if (!hasAtt && !engine && !(await ensure("text"))) return;
@@ -1356,7 +1428,94 @@ $("bRevert").onclick = () => { libs = { ...DEF_LIBS }; LS.set("amai2.libs", libs
 document.querySelectorAll("dialog").forEach(d => {
   d.addEventListener("click", e => { if (e.target === d || e.target.hasAttribute("data-close")) d.close(); });
 });
+
+/* ============================================================
+   START SCREEN: pick a purpose, load only what it needs
+   ============================================================ */
+function fillPurpose(){
+  const ps = $("purpose"); if (!ps.options.length) for (const [k, v] of Object.entries(PURPOSES)) { const o = document.createElement("option"); o.value = k; o.textContent = `${v.icon}  ${v.name}`; ps.appendChild(o); }
+  if (!PURPOSES[purpose]) purpose = "chat"; ps.value = purpose;
+  const P = PURPOSES[purpose], slot = P.slot, src = $("sel-" + slot), pm = $("pModel");
+  const keep = pm.dataset.slot === slot ? pm.value : null;
+  pm.innerHTML = src.innerHTML; pm.dataset.slot = slot; pm.value = keep && [...pm.options].some(o => o.value === keep) ? keep : src.value;
+  $("pModelLbl").textContent = slot === "vlm" ? "VISION MODEL" : "TEXT MODEL";
+  $("pDesc").textContent = P.desc;
+  const sw = $("pSpeechWrap");
+  if (purpose === "talk" && !isIOS) {
+    sw.classList.remove("hide");
+    if (!$("pSpeech").options.length) $("pSpeech").innerHTML = `<option value="instant">Instant · browser speech service (no download, needs internet)</option>` + STT_MODELS.map(m => `<option value="${m.id}">${m.label} · private, works offline</option>`).join("");
+  } else sw.classList.add("hide");
+  updateStartInfo();
+}
+function needSlots(){
+  const P = PURPOSES[$("purpose").value], need = [P.slot];
+  if ($("purpose").value === "talk" && !isIOS && $("pSpeech").value && $("pSpeech").value !== "instant") need.push("stt");
+  return need;
+}
+function slotModelId(k){ return k === "stt" ? $("pSpeech").value : $("pModel").value; }
+function isReady(k){
+  if (!loaded[k]) return false;
+  const m = SLOTS[k].list().find(x => x.id === slotModelId(k));
+  return !!(m && loaded[k].startsWith(m.name));
+}
+function updateStartInfo(){
+  const need = needSlots(), pm = $("pModel");
+  const names = need.map(k => k === "stt" ? $("pSpeech").selectedOptions[0].textContent.split(" ·")[0] : pm.selectedOptions[0] ? pm.selectedOptions[0].textContent : "");
+  $("pLoads").innerHTML = `Loads only: <b>${esc(names.join(" + "))}</b><br><span style="color:var(--mute)">Everything else stays unloaded to save memory.</span>`;
+  $("pStart").textContent = need.every(isReady) ? "Continue ›" : "Start ›";
+}
+function showStart(){
+  document.body.classList.add("in-start"); buildSlotsIfNeeded(); fillPurpose();
+  $("pBar").style.width = "0"; $("pMsg").textContent = ""; $("pStart").disabled = false; starting = false;
+  $("hTitle").textContent = "Airplane Mode AI";
+}
+function goHome(){ if (busy) return toast("Wait for the answer to finish, or tap ■ to stop."); stopSpeak(); showStart(); }
+async function unloadExcept(keep){
+  if (!keep.includes("text") && engine) { try { await engine.unload(); } catch(e){} engine = null; loaded.text = null; }
+  if (!keep.includes("vlm") && (vmodel || cap || vproc)) { vmodel = null; vproc = null; cap = null; loaded.vlm = null; }
+  if (!keep.includes("stt") && asr) { asr = null; loaded.stt = null; }
+  if (!keep.includes("tts") && tts) { tts = null; if (ttsKind === "kokoro") loaded.tts = null; }
+}
+async function startPurpose(){
+  if (starting) return;
+  purpose = $("purpose").value; const need = needSlots(); LS.set("amai2.purpose", purpose);
+  for (const k of need) { const id = slotModelId(k); selected[k] = id; if ($("sel-" + k)) $("sel-" + k).value = id; }
+  LS.set("amai2.sel", selected);
+  if (purpose === "talk") LS.set("amai2.sttEngine", need.includes("stt") ? "private" : "instant");
+  starting = true; $("pStart").disabled = true; $("pMsg").textContent = ""; $("pBar").style.width = "0";
+  await unloadExcept(need); renderModelBar();
+  let ok = true;
+  for (const k of need) {
+    if (isReady(k)) continue;
+    $("pMsg").textContent = "Preparing…";
+    await loadSlot(k);
+    if (!isReady(k)) { ok = false; const m = ($("msg-" + k) || {}).textContent || ($("globalErr") || {}).textContent || "Could not load. Try a smaller model."; $("pMsg").style.color = "var(--red)"; $("pMsg").textContent = "⚠ " + m.replace(/^⚠\s*/, ""); break; }
+  }
+  starting = false; $("pStart").disabled = false;
+  if (!ok) { updateStartInfo(); return; }
+  enterApp();
+}
+function enterApp(){
+  const P = PURPOSES[purpose];
+  document.body.classList.remove("in-start");
+  voiceMode = purpose === "talk"; LS.set("amai2.voiceMode", voiceMode);
+  $("hTitle").textContent = `${P.icon} ${P.name}`;
+  $("modes").classList.toggle("hide", purpose === "photo");
+  $("micBtn").classList.toggle("hide", purpose === "photo");
+  $("file").accept = purpose === "photo" ? "image/*,video/*" : "application/pdf,.pdf,text/*,.txt,.md,.csv,.json,.html,.xml,.log,.py,.js,.ts,.java,.c,.cpp,.yaml,.yml";
+  $("attachBtn").classList.toggle("hide", purpose === "chat" || purpose === "talk");
+  renderModes(); $("input").placeholder = P.ph; $("tip").textContent = "✈️ " + P.tip + " Everything runs on this device."; $("tip").classList.remove("hide");
+  renderModelBar(); renderChat(); syncComposer();
+  window.scrollTo(0, 0);
+}
+$("purpose").onchange = () => { purpose = $("purpose").value; $("pMsg").textContent = ""; fillPurpose(); };
+$("pModel").onchange = updateStartInfo; $("pSpeech").onchange = updateStartInfo;
+$("pStart").onclick = () => { const need = needSlots(); if (need.every(isReady)) { purpose = $("purpose").value; LS.set("amai2.purpose", purpose); for (const k of need) selected[k] = slotModelId(k); LS.set("amai2.sel", selected); unloadExcept(need).then(enterApp); } else startPurpose(); };
+
 $("bModels").onclick = openModels;
+$("bMenu").onclick = () => $("dMenu").showModal();
+$("bBack").onclick = goHome; $("bHome").onclick = goHome;
+$("pManage").onclick = openModels;
 $("send").onclick = () => ask();
 $("stop").onclick = () => { try { engine && engine.interruptGenerate(); } catch(e){} try { interruptVision && interruptVision.interrupt(); } catch(e){} };
 $("micBtn").onclick = toggleMic;
@@ -1393,6 +1552,11 @@ async function boot(){
       .sort((a, b) => (a.vram_required_MB || 0) - (b.vram_required_MB || 0)).slice(0, 18)
       .map(m => ({ id: m.model_id, group: "More models (found in the engine)", name: m.model_id.replace(/-q4f16_1-MLC$/, "").replace(/-Instruct/i, ""), label: m.model_id.replace(/-q4f16_1-MLC$/, "") + gpu(m) }));
     availableText = [...rec, ...more];
+    if (isIOS && !LS.get("amai2.big", false)) {            // iPhone Safari kills tabs that use too much memory: only offer the two small models
+      const small = new Set([TEXT_MODELS[0].id, TEXT_MODELS[1].id]);
+      availableText = availableText.filter(m => small.has(m.id) || m.id === loaded.text);
+      if (!availableText.length) availableText = TEXT_MODELS.slice(0, 2);
+    }
     warmCache();
   }
   buildSlots(); slotsBuilt = true;
@@ -1406,12 +1570,13 @@ async function boot(){
   if (crashed) {
     const c = $("crash"); c.innerHTML = `The app was closed by your phone while <b>${esc(crashed)}</b>, most likely because it ran out of memory. Automatic loading is paused so it does not repeat. Close other apps and tabs and load one model at a time. For speech, use <b>Instant dictation</b> (no download); for text, a smaller model (SmolLM2 360M or Qwen2.5 0.5B).`;
     c.classList.remove("hide"); LS.set("amai2.noAuto", true);
+    if (g && g.slot === "text") {
+      selected.text = TEXT_MODELS[0].id; LS.set("amai2.sel", selected);
+      const sel = $("sel-text"); if (sel && [...sel.options].some(o => o.value === TEXT_MODELS[0].id)) sel.value = TEXT_MODELS[0].id;
+      c.innerHTML += ` <b>Switched to SmolLM2 360M</b> (the smallest). Previous model: ${esc(String(g.id))}.`;
+    }
   }
-  // Resume the last text model automatically if it is already on the device
-  const last = LS.get("amai2.lastText", null);
-  if (!crashed && !LS.get("amai2.noAuto", false) && webllm && navigator.gpu && last && availableText.some(m => m.id === last) && await isCached("text", last)) {
-    $("sel-text").value = last; loadSlot("text");
-  } else if (!loaded.text && !crashed) { openModels(); }
+  showStart();
   renderEngines(); renderUpdateBadge();
   if (navigator.onLine && Date.now() - LS.get("amai2.lastCheck", 0) > 6 * 3600e3) checkUpdates(true);   // quiet background check, at most every 6 hours
 }
