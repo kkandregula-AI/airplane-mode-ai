@@ -73,6 +73,10 @@ body.in-start #tabs{display:none}
 .ubig small{display:block;font-size:11.5px;color:var(--mute)}
 .urow{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px}
 .urow small{display:block;color:var(--mute);font-size:11px}
+#pdfView{position:fixed;inset:0;z-index:60;background:var(--bg);display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
+#pdfView .pvbar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line)}
+#pdfView .pvhint{font-size:11.5px;color:var(--mute);padding:6px 12px;border-bottom:1px solid var(--line)}
+#pdfView iframe{flex:1;border:0;background:#fff;width:100%}
 /* model bar */
 #modelbar{max-width:900px;width:100%;margin:0 auto;padding:0 16px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .mainmodel{display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:6px 12px;cursor:pointer;min-width:0}
@@ -246,9 +250,15 @@ body:not(.in-start) .logo{display:none}body:not(.in-start) #pilltxt{display:none
 </main>
 
 <footer>
-  <span id="verTag" style="opacity:.6">v3.3</span> · Models run on this device: no server, no API key. Only the optional “Instant” dictation uses your browser’s own speech service.<br>
+  <span id="verTag" style="opacity:.6">v3.4</span> · Models run on this device: no server, no API key. Only the optional “Instant” dictation uses your browser’s own speech service.<br>
   Designed &amp; Architected by Krishnamurthy Kandregula · Made by Claude
 </footer>
+
+<div id="pdfView" class="hide">
+  <div class="pvbar"><button class="btn ghost sm" id="pvClose">‹ Back</button><b>PDF preview</b><button class="btn sm" id="pvPrint">⤓ Save as PDF</button></div>
+  <div class="pvhint">Tap “Save as PDF”. On iPhone, in the sheet that opens tap Share ⤴ → Save to Files. On a computer choose “Save as PDF” as the printer.</div>
+  <iframe id="pvFrame" title="PDF preview"></iframe>
+</div>
 
 <dialog id="dMenu">
   <div class="dh"><h2>Menu</h2><button class="btn ghost sm" data-close>Close</button></div>
@@ -307,7 +317,7 @@ body:not(.in-start) .logo{display:none}body:not(.in-start) #pilltxt{display:none
     <div id="exInfo" class="sm-msg" style="margin-bottom:10px"></div>
     <div class="grid2">
       <button class="btn" data-fmt="md">Markdown (.md)</button>
-      <button class="btn" data-fmt="pdf">PDF (print → Save as PDF)</button>
+      <button class="btn" data-fmt="pdf">📄 Formatted PDF report</button>
       <button class="btn ghost" data-fmt="txt">Plain text (.txt)</button>
       <button class="btn ghost" data-fmt="json">JSON (.json)</button>
       <button class="btn ghost" data-fmt="csv">Spreadsheet (.csv)</button>
@@ -328,7 +338,7 @@ body:not(.in-start) .logo{display:none}body:not(.in-start) #pilltxt{display:none
 /* ============================================================
    CONFIG
    ============================================================ */
-const APP_VERSION = "3.3";
+const APP_VERSION = "3.4";
 const DEF_LIBS = { webllm: "0.2.89", tf: "3.7.6" };      // versions this app was tested with
 let WEBLLM_URL, TF_DIST, TF_URL;                          // set by applyLibs() from DEF_LIBS or a user update
 const KOKORO_URL = "https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/dist/kokoro.web.js";
@@ -1289,24 +1299,100 @@ function toCSV(list){
   }
   return "﻿" + rows.map(r => r.map(csvCell).join(",")).join("\n");
 }
-function printPDF(list, scope){
-  const t = sumTok(list);
-  const body = list.map(e => e.role === "user"
-    ? `<div class="q"><b>Q</b> · ${esc(timeStr(e.ts))}${e.attach ? " · " + esc(e.attach) : ""}<p>${esc(e.content || "")}</p></div>`
-    : `<div class="a"><b>A</b> · ${esc(e.model || "")} · ${esc(timeStr(e.ts))}<p>${esc(e.content).replace(/\n/g, "<br>")}</p><small>${esc(metaLine(e))}</small></div>`).join("");
-  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Airplane Mode AI export</title><style>
-    body{font:13px/1.55 system-ui,"Noto Sans","Noto Sans Telugu","Noto Sans Devanagari",sans-serif;color:#111;margin:28px}
-    h1{font-size:18px;margin:0 0 4px}.sub{color:#555;margin-bottom:18px}
-    .q,.a{margin:0 0 14px;padding:10px 12px;border-radius:8px;break-inside:avoid}.q{background:#eef3ff}.a{background:#f6f6f6;border:1px solid #e3e3e3}
-    p{margin:4px 0 2px}small{color:#2c7a55;font-family:monospace;font-size:10.5px}
-    .f{margin-top:22px;color:#777;font-size:11px}</style></head><body>
-    <h1>✈ Airplane Mode AI: chat export</h1>
-    <div class="sub">${esc(new Date().toLocaleString("en-IN"))} · ${esc(scope)} · ${list.length} messages · tokens in ${t.in} / out ${t.out}</div>${body}
-    <div class="f">Designed &amp; Architected by Krishnamurthy Kandregula · Made by Claude</div></body></html>`;
-  const f = document.createElement("iframe"); f.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
-  document.body.appendChild(f); f.srcdoc = html;
-  f.onload = () => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch(e){ toast("Print is not available here"); } setTimeout(() => f.remove(), 60000); };
+function mdPrint(src){
+  const inl = t => esc(t).replace(/`([^`\n]+)`/g, "<code>$1</code>").replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>").replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,!?:;]|$)/g, "$1<i>$2</i>");
+  const lines = String(src || "").replace(/\r/g, "").split("\n"); let out = "", list = null, para = [], code = null;
+  const endList = () => { if (list) { out += `</${list}>`; list = null; } };
+  const endPara = () => { if (para.length) { out += `<p>${para.map(inl).join("<br>")}</p>`; para = []; } };
+  for (const raw of lines) {
+    if (code !== null) { if (/^```/.test(raw.trim())) { out += `<pre>${esc(code.join("\n"))}</pre>`; code = null; } else code.push(raw); continue; }
+    if (/^```/.test(raw.trim())) { endPara(); endList(); code = []; continue; }
+    let m;
+    if (!raw.trim()) { endPara(); endList(); continue; }
+    if ((m = raw.match(/^\s*(#{1,4})\s+(.*)$/))) { endPara(); endList(); out += `<h${m[1].length + 2}>${inl(m[2])}</h${m[1].length + 2}>`; continue; }
+    if ((m = raw.match(/^\s*[-*•]\s+(.*)$/))) { endPara(); if (list !== "ul") { endList(); out += "<ul>"; list = "ul"; } out += `<li>${inl(m[1])}</li>`; continue; }
+    if ((m = raw.match(/^\s*\d+[.)]\s+(.*)$/))) { endPara(); if (list !== "ol") { endList(); out += "<ol>"; list = "ol"; } out += `<li>${inl(m[1])}</li>`; continue; }
+    endList(); para.push(raw);
+  }
+  if (code !== null) out += `<pre>${esc(code.join("\n"))}</pre>`;
+  endPara(); endList(); return out || "<p><i>(no answer)</i></p>";
 }
+function buildReportHtml(list, scope){
+  const t = sumTok(list), pairs = [];
+  for (let i = 0; i < list.length; i++) {
+    const e = list[i];
+    if (e.role === "user") { const n = list[i + 1] && list[i + 1].role === "assistant" ? list[++i] : null; pairs.push({ q: e, a: n }); }
+    else pairs.push({ q: null, a: e });
+  }
+  const models = [...new Set(pairs.map(x => x.a && x.a.model).filter(Boolean))];
+  const offline = pairs.filter(x => x.a && x.a.offline).length, calls = pairs.reduce((n, x) => n + ((x.a && x.a.calls) || 0), 0);
+  const first = list.length ? list[0].ts : Date.now(), last = list.length ? list[list.length - 1].ts : Date.now();
+  const short = s => { s = String(s || "").replace(/\s+/g, " ").trim(); return s.length > 90 ? s.slice(0, 87) + "…" : s; };
+  const toc = pairs.map((x, i) => `<li><a href="#qa${i + 1}"><span class="n">${i + 1}</span>${esc(short(x.q ? (x.q.content || (x.q.attach ? "(" + x.q.attach + ")" : "")) : "(answer)"))}</a></li>`).join("");
+  const cards = pairs.map((x, i) => {
+    const q = x.q, a = x.a;
+    const chips = a ? [a.tin != null ? (a.tin ? `read ${fmtN(a.tin)}${a.est ? "~" : ""} tokens` : "") : "", a.tout != null ? `wrote ${fmtN(a.tout)} tokens` : "", a.tps ? a.tps.toFixed(1) + " tokens/s" : "", `${a.calls || 0} network call${a.calls === 1 ? "" : "s"}`, a.offline ? "answered offline ✈" : ""].filter(Boolean) : [];
+    return `<section class="qa" id="qa${i + 1}">
+      <div class="qh"><span class="badge">Q${i + 1}</span><span class="when">${esc(q ? timeStr(q.ts) : a ? timeStr(a.ts) : "")}${q && q.mode ? " · " + esc(q.mode) + " mode" : ""}</span></div>
+      ${q ? `<div class="q"><div class="lbl">QUESTION</div><div class="qt">${esc(q.content || "").replace(/\n/g, "<br>")}</div>${q.attach ? `<div class="att">📎 ${esc(q.attach)}</div>` : ""}</div>` : ""}
+      ${a ? `<div class="a"><div class="lbl">ANSWER · ${esc(a.model || "on-device model")}</div><div class="at">${mdPrint(a.content)}</div><div class="chips">${chips.map(c => `<span>${esc(c)}</span>`).join("")}</div></div>` : ""}
+    </section>`;
+  }).join("");
+  const stat = (k, v, sub) => `<div class="stat"><b>${esc(k)}</b><span>${esc(v)}</span><small>${esc(sub || "")}</small></div>`;
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Airplane Mode AI: Q&A report</title><style>
+  @page{size:A4;margin:14mm 13mm 16mm;@bottom-center{content:"Airplane Mode AI · page " counter(page) " of " counter(pages);font:9px system-ui,sans-serif;color:#8a90a6}}
+  *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  body{margin:0;font:13px/1.62 system-ui,-apple-system,"Segoe UI","Noto Sans","Noto Sans Telugu","Noto Sans Devanagari",sans-serif;color:#1b2033;background:#fff}
+  @media screen{body{padding:14px;max-width:860px;margin:0 auto}}
+  .hero{background:linear-gradient(135deg,#0b1020,#1b2a55);color:#fff;border-radius:16px;padding:22px 24px;position:relative;overflow:hidden}
+  .hero .tag{font:600 10px ui-monospace,Menlo,monospace;letter-spacing:2px;color:#ffb020}
+  .hero h1{font-size:26px;line-height:1.15;margin:6px 0 4px;letter-spacing:.2px}
+  .hero p{margin:0;color:#b9c3e6;font-size:12.5px}
+  .hero .plane{position:absolute;right:18px;top:10px;font-size:46px;opacity:.9}
+  @media screen and (max-width:560px){.hero .plane{font-size:28px;top:10px;right:14px}.hero h1{font-size:22px;padding-right:36px}}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:14px 0}
+  @media screen and (max-width:560px){.stats{grid-template-columns:repeat(2,1fr)}}
+  .stat{border:1px solid #e1e5f0;border-radius:12px;padding:9px 11px;background:#f8f9fd}
+  .stat b{display:block;font:600 9.5px ui-monospace,Menlo,monospace;letter-spacing:1px;color:#6a7190}
+  .stat span{display:block;font-size:20px;font-weight:700;color:#10162b;margin-top:1px}
+  .stat small{display:block;font-size:10.5px;color:#6a7190}
+  h2.sec{font:700 11px ui-monospace,Menlo,monospace;letter-spacing:1.5px;color:#6a7190;margin:18px 0 8px;border-bottom:1px solid #e1e5f0;padding-bottom:5px}
+  .toc{list-style:none;margin:0;padding:0;columns:1}
+  .toc li{padding:3px 0;border-bottom:1px dotted #e1e5f0;break-inside:avoid}
+  .toc a{color:#1b2033;text-decoration:none;display:flex;gap:10px;font-size:12px}
+  .toc .n{flex:none;width:22px;height:22px;border-radius:50%;background:#10162b;color:#ffb020;font:700 10.5px/22px system-ui;text-align:center}
+  .qa{margin:0 0 16px;padding:0}
+  .qh{display:flex;align-items:center;gap:10px;margin-bottom:6px;break-after:avoid}
+  .badge{background:#10162b;color:#ffb020;font:700 12px ui-monospace,Menlo,monospace;padding:3px 10px;border-radius:999px}
+  .when{color:#6a7190;font-size:11px}
+  .q{background:#eaf1ff;border-left:4px solid #3b82f6;border-radius:10px;padding:10px 14px;break-inside:avoid}
+  .a{background:#fff;border:1px solid #e1e5f0;border-left:4px solid #ffb020;border-radius:10px;padding:10px 14px;margin-top:8px}
+  .lbl{font:700 9.5px ui-monospace,Menlo,monospace;letter-spacing:1.5px;color:#6a7190;margin-bottom:3px}
+  .qt{font-size:14px;font-weight:600;color:#10162b}
+  .att{display:inline-block;margin-top:6px;background:#fff;border:1px solid #c9d6f5;border-radius:999px;padding:2px 10px;font-size:11px;color:#3b4a7a}
+  .at p{margin:5px 0}.at h3,.at h4,.at h5{margin:10px 0 3px;color:#10162b}.at h3{font-size:15px}.at h4{font-size:14px}.at h5{font-size:13px}
+  .at ul,.at ol{margin:5px 0 5px 20px;padding:0}.at li{margin:2px 0}
+  .at code{font-family:ui-monospace,Menlo,monospace;font-size:11.5px;background:#f0f2f8;padding:1px 5px;border-radius:4px}
+  .at pre{background:#0f1426;color:#e8ecff;border-radius:8px;padding:10px 12px;font:11px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;word-break:break-word;margin:7px 0}
+  .chips{margin-top:8px;display:flex;gap:5px;flex-wrap:wrap}
+  .chips span{font:10.5px ui-monospace,Menlo,monospace;background:#eaf8f1;color:#1d7a52;border:1px solid #c5ebd9;border-radius:999px;padding:1px 8px}
+  .foot{margin-top:22px;padding-top:10px;border-top:1px solid #e1e5f0;color:#8a90a6;font-size:10.5px;text-align:center}
+  </style></head><body>
+  <div class="hero"><div class="plane">✈️</div><div class="tag">AIRPLANE MODE AI · PRIVATE · ON-DEVICE</div><h1>Questions &amp; Answers</h1><p>${esc(new Date().toLocaleString("en-IN", { dateStyle: "long", timeStyle: "short" }))} · ${esc(scope)}</p></div>
+  <div class="stats">${stat("Q&A", String(pairs.length), `${list.length} messages`)}${stat("TOKENS", fmtN(t.in + t.out), `read ${fmtN(t.in)} · wrote ${fmtN(t.out)}`)}${stat("OFFLINE ✈", `${offline}/${pairs.length}`, "answered with no internet")}${stat("NETWORK CALLS", String(calls), models.length ? models.join(", ") : "")}</div>
+  ${pairs.length > 1 ? `<h2 class="sec">CONTENTS</h2><ol class="toc">${toc}</ol>` : ""}
+  <h2 class="sec">CONVERSATION · ${esc(timeStr(first))}${last !== first ? " → " + esc(timeStr(last)) : ""}</h2>
+  ${cards || "<p>No questions yet.</p>"}
+  <div class="foot">Every answer was generated on the device by an on-device model. No server, no API key.<br>Designed &amp; Architected by Krishnamurthy Kandregula · Made by Claude</div>
+  </body></html>`;
+}
+function printPDF(list, scope){
+  if (!list.length) return toast("Nothing to export yet. Ask a question first.");
+  try { $("dExport").close(); } catch(e){}
+  $("pvFrame").srcdoc = buildReportHtml(list, scope); $("pdfView").classList.remove("hide");
+}
+$("pvClose").onclick = () => { $("pdfView").classList.add("hide"); $("pvFrame").srcdoc = ""; };
+$("pvPrint").onclick = () => { try { const w = $("pvFrame").contentWindow; w.focus(); w.print(); } catch(e){ toast("Printing is not available in this browser. Open the app in Safari or Chrome."); } };
 function updateExportInfo(){
   const list = entriesFor($("exScope").value), t = sumTok(list);
   $("exInfo").textContent = `${Math.floor(list.length / 2)} Q&A · ${list.length} messages · in ${fmtN(t.in)} / out ${fmtN(t.out)} tokens`;
