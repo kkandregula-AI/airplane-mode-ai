@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <title>Airplane Mode AI</title>
 <meta name="description" content="Private AI that runs entirely on your device: text, voice and vision. No server, no API key, no internet needed after a one-time download.">
 <meta name="theme-color" content="#0a1020">
@@ -56,6 +56,23 @@ header .left{flex:1}
 body:not(.in-start) .tile small{display:none}
 body:not(.in-start) .tile{padding:6px 8px}
 body:not(.in-start) .tile span{font-size:14px}
+.pcards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.pcard{background:var(--panel2);border:1px solid var(--line);border-radius:14px;padding:12px 6px;cursor:pointer;text-align:center;display:flex;flex-direction:column;gap:4px;align-items:center;color:var(--text);min-width:0}
+.pcard i{font-style:normal;font-size:24px}
+.pcard b{font-size:13px;line-height:1.2}
+.pcard small{font-size:10.5px;color:var(--mute);line-height:1.2}
+.pcard.on{border-color:var(--amber);background:rgba(255,176,32,.1)}
+#tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;max-width:900px;width:100%;margin:2px auto 0;padding:0 16px}
+body.in-start #tabs{display:none}
+.tab{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 4px;font-size:13px;font-weight:600;cursor:pointer;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tab.on{color:var(--amber);border-color:var(--amber);background:rgba(255,176,32,.1)}
+.ubig{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:6px}
+.ubig div{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.ubig b{display:block;font-family:var(--mono);font-size:10px;letter-spacing:1px;color:var(--mute);font-weight:600}
+.ubig span{display:block;font-size:24px;font-weight:700;font-family:var(--mono)}
+.ubig small{display:block;font-size:11.5px;color:var(--mute)}
+.urow{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px}
+.urow small{display:block;color:var(--mute);font-size:11px}
 /* model bar */
 #modelbar{max-width:900px;width:100%;margin:0 auto;padding:0 16px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .mainmodel{display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:6px 12px;cursor:pointer;min-width:0}
@@ -117,6 +134,7 @@ main{min-width:0;flex:1;display:flex;flex-direction:column;gap:10px;width:100%;m
 .ib{flex:none;width:38px;height:38px;border-radius:10px;background:var(--panel2);border:1px solid var(--line);cursor:pointer;font-size:17px;display:grid;place-items:center;color:var(--text)}
 .ib.rec{background:var(--red);border-color:var(--red);animation:blink 1s infinite}
 select,button,textarea,input{font:inherit;color:inherit}
+select,textarea,input{font-size:16px}   /* iOS Safari zooms the whole page when a field is smaller than 16px */
 select,input[type=text]{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:9px 10px;min-width:0}
 .btn{background:var(--amber);color:#2a1a00;border:0;border-radius:10px;padding:10px 16px;font-weight:700;cursor:pointer}
 .btn:disabled{opacity:.5;cursor:not-allowed}
@@ -165,7 +183,7 @@ body:not(.in-start) .logo{display:none}body:not(.in-start) #pilltxt{display:none
 <body>
 <header>
   <div class="left">
-    <button class="btn ghost sm" id="bBack" aria-label="Back to start">‹ Home</button>
+    <button class="btn ghost sm" id="bBack" aria-label="Choose model">‹ Models</button>
     <div class="brand">
       <div class="logo">✈️</div>
       <div><h1 id="hTitle">Airplane Mode AI</h1><small>Private AI · text, voice &amp; vision on your device</small></div>
@@ -182,12 +200,13 @@ body:not(.in-start) .logo{display:none}body:not(.in-start) #pilltxt{display:none
 <section id="start">
   <div class="scard">
     <h2>What do you want to do?</h2>
-    <label for="purpose">PURPOSE</label>
-    <select id="purpose"></select>
+    <div class="pcards" id="pCards"></div>
+    <select id="purpose" class="hide" aria-hidden="true"></select>
     <div class="pdesc" id="pDesc"></div>
     <label for="pModel" id="pModelLbl">MODEL</label>
     <select id="pModel"></select>
-    <div id="pSpeechWrap" class="hide"><label for="pSpeech">SPEECH INPUT</label><select id="pSpeech" style="margin-top:6px"></select></div>
+    <div id="pSpeechWrap" class="hide"><label for="pSpeech">SPEECH INPUT (your voice → text)</label><select id="pSpeech" style="margin-top:6px"></select>
+      <label for="pVoice" style="display:block;margin-top:10px">VOICE OUTPUT (answer read aloud)</label><select id="pVoice" style="margin-top:6px"></select></div>
     <div class="loads" id="pLoads"></div>
     <div class="bar"><div id="pBar"></div></div>
     <div class="sm-msg" id="pMsg"></div>
@@ -196,6 +215,8 @@ body:not(.in-start) .logo{display:none}body:not(.in-start) #pilltxt{display:none
   <div class="row"><button class="btn ghost sm" id="pManage">🧩 Downloaded models &amp; updates</button></div>
 </section>
 
+<nav id="tabs" aria-label="Purpose"></nav>
+
 <div id="modelbar"></div>
 
 <main>
@@ -203,7 +224,7 @@ body:not(.in-start) .logo{display:none}body:not(.in-start) #pilltxt{display:none
     <div class="tile"><b>LINK</b><span id="tLink" class="good">ONLINE</span><small id="tLinkSub">&nbsp;</small></div>
     <div class="tile"><b>NET CALLS</b><span id="tNet">—</span><small id="tNetSub">&nbsp;</small></div>
     <div class="tile"><b>SPEED</b><span id="tSpeed">—</span><small id="tSpeedSub">&nbsp;</small></div>
-    <div class="tile click" id="tileTok" title="Open usage details"><b>TOKENS</b><span id="tTok">0</span><small id="tTokSub">all-time 0</small></div>
+    <div class="tile click" id="tileTok" title="Open usage details"><b>TOKENS ›</b><span id="tTok">0</span><small id="tTokSub">all-time 0</small></div>
   </section>
 
   <section id="chatwrap">
@@ -231,7 +252,7 @@ body:not(.in-start) .logo{display:none}body:not(.in-start) #pilltxt{display:none
 <dialog id="dMenu">
   <div class="dh"><h2>Menu</h2><button class="btn ghost sm" data-close>Close</button></div>
   <div class="db">
-    <button class="btn ghost" id="bHome" data-close>🏠 Change purpose or model</button>
+    <button class="btn ghost" id="bHome" data-close>🔁 Choose a different model</button>
     <button class="btn ghost" id="bExport" data-close>⤓ Export questions &amp; answers</button>
     <button class="btn ghost" id="bUsage" data-close>📊 Token usage</button>
     <button class="btn ghost" id="bModels" data-close>🧩 Downloaded models &amp; updates<span id="updDot" class="hide" style="color:var(--amber)"> ●</span></button>
@@ -306,7 +327,7 @@ body:not(.in-start) .logo{display:none}body:not(.in-start) #pilltxt{display:none
 /* ============================================================
    CONFIG
    ============================================================ */
-const APP_VERSION = "3.0";
+const APP_VERSION = "3.1";
 const DEF_LIBS = { webllm: "0.2.89", tf: "3.7.6" };      // versions this app was tested with
 let WEBLLM_URL, TF_DIST, TF_URL;                          // set by applyLibs() from DEF_LIBS or a user update
 const KOKORO_URL = "https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/dist/kokoro.web.js";
@@ -420,11 +441,11 @@ let history = LS.get("amai2.history", []);
 let voiceMode = LS.get("amai2.voiceMode", false);
 let purpose = LS.get("amai2.purpose", "chat"), starting = false;
 const PURPOSES = {
-  chat:  { icon:"💬", name:"Chat, write & learn", slot:"text", desc:"Ask questions, draft, brainstorm, write code. Loads one text model and nothing else.", ph:"Ask anything…", tip:"Type a question below. Tap 🎙 to dictate." },
-  talk:  { icon:"🎙", name:"Talk to it (voice)", slot:"text", desc:"Speak your question and hear the answer. Loads one text model. Dictation uses your browser's speech service, or Whisper if you pick it below.", ph:"Tap 🎙 and speak…", tip:"Tap 🎙 and speak. The answer is read aloud." },
-  doc:   { icon:"📄", name:"Read a PDF or text file", slot:"text", desc:"Attach a PDF or text file and ask about it. Loads one text model and nothing else.", ph:"Ask about the file…", tip:"Tap 📎 to add a PDF or text file, then ask." },
-  photo: { icon:"🖼", name:"Look at or fix a photo", slot:"vlm", desc:"Describe a photo or video, or brighten and fix a photo. Loads one vision model only (no text model).", ph:"Ask about the photo, or say “make it brighter”…", tip:"Tap 📎 to add a photo or video, then ask. Try “make it brighter”." },
+  chat:  { icon:"💬", name:"Chat & PDFs", short:"Ask, write, summarize files", slot:"text", desc:"Ask questions, draft, brainstorm, write code, or tap 📎 to add a PDF or text file and ask for a summary. Loads one text model and nothing else.", ph:"Ask anything, or tap 📎 to add a PDF…", tip:"Tap 📎 to add a PDF or text file, then type “Summarize this”. Or just ask a question." },
+  talk:  { icon:"🎙", name:"Voice", short:"Speak, hear the answer", slot:"text", desc:"Speak your question and hear the answer. Loads one text model, plus the speech models you choose below.", ph:"Tap 🎙 and speak…", tip:"Tap 🎙 and speak. The answer is read aloud." },
+  photo: { icon:"🖼", name:"Image & video", short:"Describe or fix photos, video", slot:"vlm", desc:"Describe a photo, read a short video (sampled frames), or brighten and fix a photo. Loads one vision model only, no text model. Light captioner describes pictures; SmolVLM also answers questions and understands video.", ph:"Ask about the photo, or say “make it brighter”…", tip:"Tap 📎 to add a photo or video, then ask. Try “make it brighter”." },
 };
+if (purpose === "doc") purpose = "chat";
 let busy = false, attach = null, interruptVision = null;
 const cached = {}, partial = {};                                       // cached["slot:id"] = bool
 
@@ -855,8 +876,8 @@ async function pdfText(file){
 async function handleFile(f){
   const name = f.name || "file", ext = (name.split(".").pop() || "").toLowerCase();
   const isMedia = f.type.startsWith("image/") || f.type.startsWith("video/");
-  if (purpose === "photo" && !isMedia) return toast("This purpose is for photos and videos. Tap ‹ Home and choose “Read a PDF or text file”.", 5000);
-  if (purpose !== "photo" && isMedia) return toast("Photos need the vision model. Tap ‹ Home and choose “Look at or fix a photo”.", 5000);
+  if (purpose === "photo" && !isMedia) return toast("This purpose is for photos and videos. Tap the 💬 Chat & PDFs tab.", 5000);
+  if (purpose !== "photo" && isMedia) return toast("Photos need the vision model. Tap the 🖼 Image & video tab.", 5000);
   if (f.type.startsWith("image/") || f.type.startsWith("video/")) {
     const isVid = f.type.startsWith("video/"); toast(isVid ? "Reading video frames…" : "Reading image…");
     clearAttach(); doc = null;
@@ -1052,7 +1073,7 @@ function clearAttach(){ if (attach) attach.frames.forEach(f => URL.revokeObjectU
 function saveHistory(){ LS.set("amai2.history", history.slice(-200)); LS.set("amai2.mode", mode); }
 function metaLine(e){
   const parts = [e.model];
-  if (e.tin != null) parts.push(`in ${fmtN(e.tin)}${e.est ? "~" : ""} (incl. history) · out ${fmtN(e.tout)}`);
+  if (e.tin != null) parts.push(`read ${fmtN(e.tin)}${e.est ? "~" : ""} · wrote ${fmtN(e.tout)} tokens`);
   if (e.tps) parts.push(e.tps.toFixed(1) + " tok/s");
   parts.push(`${e.calls} network call${e.calls === 1 ? "" : "s"}`);
   if (e.offline) parts.push("answered offline ✈");
@@ -1280,15 +1301,17 @@ function renderUsage(){
   const rows = (o) => Object.entries(o).sort((a, b) => (b[1].in + b[1].out) - (a[1].in + a[1].out)).map(([k, v]) => `<div>${esc(k)}</div><div class="n">${fmtN(v.in)}</div><div class="n">${fmtN(v.out)}</div><div class="n">${v.n}</div>`).join("") || `<div style="grid-column:1/-1;color:var(--mute)">No usage yet</div>`;
   const head = `<div class="h"></div><div class="h n">IN</div><div class="h n">OUT</div><div class="h n">MSGS</div>`;
   const days = Object.keys(usage.byDay).sort().slice(-7); const max = Math.max(1, ...days.map(d => usage.byDay[d].in + usage.byDay[d].out));
+  const tot = o => o.in + o.out;
+  const models = Object.entries(usage.byModel).sort((x, y) => tot(y[1]) - tot(x[1]));
   $("usageBody").innerHTML = `
-    <p class="note">Tokens are the units the model reads (in) and writes (out). “In” includes the conversation history sent with each question. Counts are kept on this device only.</p>
-    <div class="sec">THIS SESSION · since ${esc(timeStr(session.start))}</div>
-    <div class="kv">${head}<div><b>Total</b></div><div class="n">${fmtN(session.in)}</div><div class="n">${fmtN(session.out)}</div><div class="n">${session.n}</div></div>
-    <div class="sec">ALL-TIME (WITH HISTORY)</div>
-    <div class="kv">${head}<div><b>Total</b></div><div class="n">${fmtN(usage.total.in)}</div><div class="n">${fmtN(usage.total.out)}</div><div class="n">${usage.total.n}</div></div>
-    <div class="sec">BY MODEL · ALL-TIME</div><div class="kv">${head}${rows(usage.byModel)}</div>
-    <div class="sec">BY MODEL · THIS SESSION</div><div class="kv">${head}${rows(session.byModel)}</div>
-    <div class="sec">LAST 7 DAYS</div>${days.map(d => { const v = usage.byDay[d], tot = v.in + v.out; return `<div class="daybar"><span>${d.slice(5)}</span><div class="b"><i style="width:${Math.round(tot / max * 100)}%"></i></div><span>${fmtN(tot)}</span></div>`; }).join("") || `<p class="note">No days recorded yet.</p>`}
+    <p class="note">A token is a small piece of a word. <b>Read</b> = what the model took in (your question plus the earlier chat). <b>Wrote</b> = what it answered. Kept on this device only.</p>
+    <div class="ubig">
+      <div><b>THIS SESSION</b><span>${fmtN(tot(session))}</span><small>read ${fmtN(session.in)} · wrote ${fmtN(session.out)} · ${session.n} answers</small></div>
+      <div><b>ALL TIME</b><span>${fmtN(tot(usage.total))}</span><small>read ${fmtN(usage.total.in)} · wrote ${fmtN(usage.total.out)} · ${usage.total.n} answers</small></div>
+    </div>
+    <div class="sec">BY MODEL (all time)</div>
+    ${models.map(([k, v]) => `<div class="urow"><div>${esc(k)}<small>read ${fmtN(v.in)} · wrote ${fmtN(v.out)}</small></div><div><b>${fmtN(tot(v))}</b></div></div>`).join("") || `<p class="note">No answers yet.</p>`}
+    <div class="sec">LAST 7 DAYS</div>${days.map(d => { const v = usage.byDay[d], t2 = v.in + v.out; return `<div class="daybar"><span>${d.slice(5)}</span><div class="b"><i style="width:${Math.round(t2 / max * 100)}%"></i></div><span>${fmtN(t2)}</span></div>`; }).join("") || `<p class="note">No data yet.</p>`}
     <div class="row" style="margin-top:16px"><button class="btn sm" id="uCsv">Download usage (.csv)</button><button class="btn ghost sm" id="uReset">Reset all-time counts</button></div>`;
   $("uCsv").onclick = () => {
     const r = [["scope","key","tokens_in","tokens_out","messages"], ["session","total",session.in,session.out,session.n], ["all-time","total",usage.total.in,usage.total.out,usage.total.n]];
@@ -1433,34 +1456,52 @@ document.querySelectorAll("dialog").forEach(d => {
    START SCREEN: pick a purpose, load only what it needs
    ============================================================ */
 function fillPurpose(){
-  const ps = $("purpose"); if (!ps.options.length) for (const [k, v] of Object.entries(PURPOSES)) { const o = document.createElement("option"); o.value = k; o.textContent = `${v.icon}  ${v.name}`; ps.appendChild(o); }
+  const ps = $("purpose"); if (!ps.options.length) for (const [k, v] of Object.entries(PURPOSES)) { const o = document.createElement("option"); o.value = k; o.textContent = v.name; ps.appendChild(o); }
   if (!PURPOSES[purpose]) purpose = "chat"; ps.value = purpose;
+  $("pCards").innerHTML = ""; for (const [k, v] of Object.entries(PURPOSES)) {
+    const b = document.createElement("button"); b.type = "button"; b.className = "pcard" + (k === purpose ? " on" : ""); b.innerHTML = `<i>${v.icon}</i><b>${esc(v.name)}</b><small>${esc(v.short)}</small>`;
+    b.onclick = () => { purpose = k; $("pMsg").textContent = ""; fillPurpose(); }; $("pCards").appendChild(b);
+  }
   const P = PURPOSES[purpose], slot = P.slot, src = $("sel-" + slot), pm = $("pModel");
   const keep = pm.dataset.slot === slot ? pm.value : null;
   pm.innerHTML = src.innerHTML; pm.dataset.slot = slot; pm.value = keep && [...pm.options].some(o => o.value === keep) ? keep : src.value;
-  $("pModelLbl").textContent = slot === "vlm" ? "VISION MODEL" : "TEXT MODEL";
+  $("pModelLbl").textContent = slot === "vlm" ? "IMAGE & VIDEO MODEL" : "TEXT MODEL";
   $("pDesc").textContent = P.desc;
   const sw = $("pSpeechWrap");
-  if (purpose === "talk" && !isIOS) {
+  if (purpose === "talk") {
     sw.classList.remove("hide");
-    if (!$("pSpeech").options.length) $("pSpeech").innerHTML = `<option value="instant">Instant · browser speech service (no download, needs internet)</option>` + STT_MODELS.map(m => `<option value="${m.id}">${m.label} · private, works offline</option>`).join("");
+    if (!$("pSpeech").options.length) {
+      $("pSpeech").innerHTML = `<option value="instant">Instant · browser speech service (no download, needs internet)</option>` + STT_MODELS.map(m => `<option value="${m.id}"${isIOS ? " disabled" : ""}>${m.label} · private, offline${isIOS ? " (not on iPhone: memory)" : ""}</option>`).join("");
+      $("pVoice").innerHTML = TTS_MODELS.map(m => `<option value="${m.id}"${isIOS && m.id === "kokoro" ? " disabled" : ""}>${m.label}${isIOS && m.id === "kokoro" ? " (not on iPhone: memory)" : ""}</option>`).join("");
+      const savedS = selected.stt; if (!isIOS && savedS && LS.get("amai2.sttEngine", "auto") === "private" && [...$("pSpeech").options].some(o => o.value === savedS)) $("pSpeech").value = savedS;
+      if (!isIOS && ttsKind === "kokoro") $("pVoice").value = "kokoro";
+    }
   } else sw.classList.add("hide");
-  updateStartInfo();
+  renderTabs(); updateStartInfo();
+}
+function renderTabs(){
+  const t = $("tabs"); t.innerHTML = "";
+  for (const [k, v] of Object.entries(PURPOSES)) { const b = document.createElement("button"); b.className = "tab" + (k === purpose ? " on" : ""); b.textContent = `${v.icon} ${v.name}`; b.onclick = () => switchPurpose(k); t.appendChild(b); }
+}
+function switchPurpose(k){
+  if (k === purpose) return; if (busy) return toast("Wait for the answer to finish, or tap ■ to stop.");
+  stopSpeak(); purpose = k; showStart(); $("pStart").click();
 }
 function needSlots(){
-  const P = PURPOSES[$("purpose").value], need = [P.slot];
-  if ($("purpose").value === "talk" && !isIOS && $("pSpeech").value && $("pSpeech").value !== "instant") need.push("stt");
+  const pu = $("purpose").value, need = [PURPOSES[pu].slot];
+  if (pu === "talk") { if ($("pSpeech").value !== "instant") need.push("stt"); if ($("pVoice").value === "kokoro") need.push("tts"); }
   return need;
 }
-function slotModelId(k){ return k === "stt" ? $("pSpeech").value : $("pModel").value; }
+function slotModelId(k){ return k === "stt" ? $("pSpeech").value : k === "tts" ? $("pVoice").value : $("pModel").value; }
 function isReady(k){
+  if (k === "tts" && slotModelId(k) === "device") return true;
   if (!loaded[k]) return false;
   const m = SLOTS[k].list().find(x => x.id === slotModelId(k));
   return !!(m && loaded[k].startsWith(m.name));
 }
 function updateStartInfo(){
   const need = needSlots(), pm = $("pModel");
-  const names = need.map(k => k === "stt" ? $("pSpeech").selectedOptions[0].textContent.split(" ·")[0] : pm.selectedOptions[0] ? pm.selectedOptions[0].textContent : "");
+  const names = need.map(k => k === "stt" ? $("pSpeech").selectedOptions[0].textContent.split(" ·")[0] : k === "tts" ? "Kokoro voice" : (pm.selectedOptions[0] ? pm.selectedOptions[0].textContent : ""));
   $("pLoads").innerHTML = `Loads only: <b>${esc(names.join(" + "))}</b><br><span style="color:var(--mute)">Everything else stays unloaded to save memory.</span>`;
   $("pStart").textContent = need.every(isReady) ? "Continue ›" : "Start ›";
 }
@@ -1479,9 +1520,10 @@ async function unloadExcept(keep){
 async function startPurpose(){
   if (starting) return;
   purpose = $("purpose").value; const need = needSlots(); LS.set("amai2.purpose", purpose);
+  if (purpose === "talk") { if (!need.includes("tts")) { ttsKind = "device"; LS.set("amai2.ttsKind", "device"); } if (!need.includes("stt")) LS.set("amai2.sttEngine", "instant"); }
   for (const k of need) { const id = slotModelId(k); selected[k] = id; if ($("sel-" + k)) $("sel-" + k).value = id; }
   LS.set("amai2.sel", selected);
-  if (purpose === "talk") LS.set("amai2.sttEngine", need.includes("stt") ? "private" : "instant");
+  if (purpose === "talk" && need.includes("stt")) LS.set("amai2.sttEngine", "private");
   starting = true; $("pStart").disabled = true; $("pMsg").textContent = ""; $("pBar").style.width = "0";
   await unloadExcept(need); renderModelBar();
   let ok = true;
@@ -1503,14 +1545,16 @@ function enterApp(){
   $("modes").classList.toggle("hide", purpose === "photo");
   $("micBtn").classList.toggle("hide", purpose === "photo");
   $("file").accept = purpose === "photo" ? "image/*,video/*" : "application/pdf,.pdf,text/*,.txt,.md,.csv,.json,.html,.xml,.log,.py,.js,.ts,.java,.c,.cpp,.yaml,.yml";
-  $("attachBtn").classList.toggle("hide", purpose === "chat" || purpose === "talk");
-  renderModes(); $("input").placeholder = P.ph; $("tip").textContent = "✈️ " + P.tip + " Everything runs on this device."; $("tip").classList.remove("hide");
+  $("attachBtn").classList.remove("hide");
+  renderTabs(); renderModes(); $("input").placeholder = P.ph; $("tip").textContent = "✈️ " + P.tip + " Everything runs on this device."; $("tip").classList.remove("hide");
   renderModelBar(); renderChat(); syncComposer();
   window.scrollTo(0, 0);
 }
-$("purpose").onchange = () => { purpose = $("purpose").value; $("pMsg").textContent = ""; fillPurpose(); };
+$("pVoice").onchange = updateStartInfo;
 $("pModel").onchange = updateStartInfo; $("pSpeech").onchange = updateStartInfo;
-$("pStart").onclick = () => { const need = needSlots(); if (need.every(isReady)) { purpose = $("purpose").value; LS.set("amai2.purpose", purpose); for (const k of need) selected[k] = slotModelId(k); LS.set("amai2.sel", selected); unloadExcept(need).then(enterApp); } else startPurpose(); };
+$("pStart").onclick = () => { const need = needSlots(); if (need.every(isReady)) { purpose = $("purpose").value; LS.set("amai2.purpose", purpose); for (const k of need) selected[k] = slotModelId(k); LS.set("amai2.sel", selected);
+  if (purpose === "talk") { if (!need.includes("tts")) { ttsKind = "device"; LS.set("amai2.ttsKind", "device"); } LS.set("amai2.sttEngine", need.includes("stt") ? "private" : "instant"); }
+  unloadExcept(need).then(enterApp); } else startPurpose(); };
 
 $("bModels").onclick = openModels;
 $("bMenu").onclick = () => $("dMenu").showModal();
