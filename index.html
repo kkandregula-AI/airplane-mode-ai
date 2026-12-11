@@ -232,6 +232,7 @@ body:not(.in-start) .logo{display:none}body:not(.in-start) #pilltxt{display:none
     <div class="chips" id="modes" role="tablist" aria-label="Mode"></div>
     <div id="chat" aria-live="polite"></div>
     <div id="preview" class="hide"></div>
+    <div id="loadstat" class="tip hide"></div>
     <div class="composer">
       <button class="ib" id="attachBtn" title="Include a file: photo, video, PDF or text">📎</button>
       <button class="ib" id="micBtn" title="Speak (needs the speech model)">🎙</button>
@@ -327,7 +328,7 @@ body:not(.in-start) .logo{display:none}body:not(.in-start) #pilltxt{display:none
 /* ============================================================
    CONFIG
    ============================================================ */
-const APP_VERSION = "3.1";
+const APP_VERSION = "3.2";
 const DEF_LIBS = { webllm: "0.2.89", tf: "3.7.6" };      // versions this app was tested with
 let WEBLLM_URL, TF_DIST, TF_URL;                          // set by applyLibs() from DEF_LIBS or a user update
 const KOKORO_URL = "https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/dist/kokoro.web.js";
@@ -700,7 +701,7 @@ async function refreshSlot(k){
 }
 let ensuring = null;
 function setSlotProgress(k, frac, text){
-  if (ensuring === k) toast(`Loading ${SLOTS[k].title.split(" · ")[0].toLowerCase()}… ${Math.round(frac * 100)}%`, 6000);
+  if (ensuring === k) { const L = $("loadstat"); L.classList.remove("hide"); L.style.color = ""; L.textContent = `⏳ Loading the ${SLOTS[k].title.split(" · ")[0].toLowerCase()} model… ${Math.round(frac * 100)}%. The first load can take a minute.`; }
   const b = $("bar-" + k), m = $("msg-" + k); if (b) b.style.width = Math.round(frac * 100) + "%"; if (m) m.textContent = text || "";
   if (starting) { $("pBar").style.width = Math.round(frac * 100) + "%"; $("pMsg").style.color = ""; $("pMsg").textContent = `Loading… ${Math.round(frac * 100)}% ${text || ""}`.slice(0, 160); }
 }
@@ -759,13 +760,15 @@ async function loadSlot(k){
 async function ensure(k){
   if (loaded[k]) return true;
   buildSlotsIfNeeded();
+  const L = $("loadstat"), nm = SLOTS[k].title.split(" · ")[0].toLowerCase();
+  const fail = why => { L.classList.remove("hide"); L.style.color = "var(--red)"; L.textContent = "⚠ " + String(why).replace(/^⚠\s*/, ""); return false; };
   const id = $("sel-" + k).value; await isCached(k, id); const key = k + ":" + id;
   const isDevice = k === "tts" && id === "device";
-  if (!cached[key] && !isDevice && !navigator.onLine) { toast("This model needs a one-time download. Connect to the internet."); openModels(); return false; }
-  if (!cached[key] && !isDevice) toast(`Downloading the ${SLOTS[k].title.split(" · ")[0].toLowerCase()} model…`, 5000);
+  if (!cached[key] && !isDevice && !navigator.onLine) return fail("This model needs a one-time download. Connect to the internet once.");
+  L.classList.remove("hide"); L.style.color = ""; L.textContent = `⏳ ${cached[key] || isDevice ? "Loading" : "Downloading"} the ${nm} model… the first load can take a minute.`;
   ensuring = k; try { await loadSlot(k); } finally { ensuring = null; }
-  if (!loaded[k]) { openModels(); return false; }
-  toast("Ready"); return true;
+  if (!loaded[k]) return fail((($("msg-" + k) || {}).textContent) || (($("globalErr") || {}).textContent) || "Could not load the model. Try a smaller one from ‹ Models.");
+  L.classList.add("hide"); return true;
 }
 const gerr = m => { const e = $("globalErr"); e.textContent = m; e.classList.toggle("hide", !m); };
 function openModels(){ buildSlotsIfNeeded(); $("dModels").showModal(); }
@@ -896,7 +899,7 @@ async function handleFile(f){
   }
   let text;
   if (f.type === "application/pdf" || ext === "pdf") {
-    if (isIOS && engine) { await engine.unload(); engine = null; loaded.text = null; renderModelBar(); toast("Text model paused to free iPhone memory while reading the PDF", 5000); }
+    if (isIOS && engine && LS.get("amai2.big", false)) { await engine.unload(); engine = null; loaded.text = null; renderModelBar(); toast("Text model paused to free iPhone memory while reading the PDF", 5000); }
     toast("Reading PDF…", 6000); guardSet("reading a PDF");
     try { text = await pdfText(f); } finally { guardClear(); }
   }
@@ -933,12 +936,32 @@ function autoLut(src){
   const mean = Math.min(0.9, Math.max(0.1, sum / n / 255)), gamma = Math.min(1.8, Math.max(0.55, Math.log(0.5) / Math.log(mean)));
   return Array.from({ length: 256 }, (_, v) => Math.round(255 * Math.pow(Math.min(1, Math.max(0, (v - lo) / ((hi - lo) || 1))), gamma)));
 }
+const FRAME_COL = { white:"#ffffff", black:"#111111", gold:"#c9a227", golden:"#c9a227", silver:"#c0c0c8", red:"#b3202a", blue:"#1f4e9c", green:"#1f7a4a", pink:"#e86fa0", brown:"#6b4423", wood:"#8b5a2b", cream:"#f3ead3", purple:"#6a3fa0" };
+const FRAME_PRESETS = ["gold", "white", "black", "polaroid"];
+function makeFrame(q){
+  let color = FRAME_COL.gold, inner = "#ffffff";
+  const mm = q.match(/\b(\w+)\s+(?:frame|border)\b/), pref = mm && FRAME_COL[mm[1]] ? [[mm[1], FRAME_COL[mm[1]]]] : Object.entries(FRAME_COL);
+  for (const [n, c] of pref) if (new RegExp("\\b" + n + "\\b").test(q)) { color = c; inner = (n === "white" || n === "cream") ? FRAME_COL.gold : "#ffffff"; break; }
+  const w = /\b(thick|wide|big|bold)\b/.test(q) ? 10 : /\b(thin|slim|small|narrow)\b/.test(q) ? 3 : 6;
+  if (/polaroid|instant/.test(q)) return { color:"#fafafa", inner:null, w, bottom:w * 2.2 };
+  return { color, inner, w, bottom:0 };
+}
+function addFrame(c, fr){
+  const m = Math.min(c.width, c.height), pad = Math.max(8, Math.round(m * fr.w / 100)), extra = Math.round(m * fr.bottom / 100);
+  const o = document.createElement("canvas"); o.width = c.width + 2 * pad; o.height = c.height + 2 * pad + extra; const x = o.getContext("2d");
+  x.fillStyle = fr.color; x.fillRect(0, 0, o.width, o.height);
+  if (fr.inner) { const g = Math.round(pad / 3); x.strokeStyle = fr.inner; x.lineWidth = Math.max(1, Math.round(pad / 7)); x.strokeRect(g, g, o.width - 2 * g, o.height - 2 * g); }
+  x.drawImage(c, pad, pad);
+  if (fr.inner) { x.strokeStyle = fr.inner; x.lineWidth = Math.max(1, Math.round(pad / 12)); x.strokeRect(pad - 1, pad - 1, c.width + 2, c.height + 2); }
+  else { x.strokeStyle = "rgba(0,0,0,.12)"; x.lineWidth = 1; x.strokeRect(pad - .5, pad - .5, c.width + 1, c.height + 1); }
+  return o;
+}
 function renderEdit(src, ed, maxSide){
   const rot = ((ed.rot % 4) + 4) % 4, swap = rot % 2 === 1, w = swap ? src.height : src.width, h = swap ? src.width : src.height;
   const sc = Math.min(1, maxSide / Math.max(w, h)), cw = Math.max(1, Math.round(w * sc)), ch = Math.max(1, Math.round(h * sc));
   const c = document.createElement("canvas"); c.width = cw; c.height = ch; const x = c.getContext("2d", { willReadFrequently: true });
   x.save(); x.translate(cw / 2, ch / 2); x.rotate(rot * Math.PI / 2); const dw = swap ? ch : cw, dh = swap ? cw : ch; x.drawImage(src, -dw / 2, -dh / 2, dw, dh); x.restore();
-  if (!ed.b && !ed.c && !ed.s && !ed.gray && !ed.auto) return c;
+  if (!ed.b && !ed.c && !ed.s && !ed.gray && !ed.auto) return ed.frame ? addFrame(c, ed.frame) : c;
   const id = x.getImageData(0, 0, cw, ch), d = id.data, lut = ed.auto ? ed.lut : null;
   const add = ed.b * 2.55, c255 = ed.c * 2.55, f = (259 * (c255 + 255)) / (255 * (259 - c255)), sat = ed.gray ? 0 : 1 + ed.s / 100;
   for (let i = 0; i < d.length; i += 4) {
@@ -947,7 +970,7 @@ function renderEdit(src, ed, maxSide){
     if (sat !== 1) { const l = 0.299 * r + 0.587 * g + 0.114 * b; r = l + (r - l) * sat; g = l + (g - l) * sat; b = l + (b - l) * sat; }
     d[i] = clamp8(f * (r - 128) + 128 + add); d[i+1] = clamp8(f * (g - 128) + 128 + add); d[i+2] = clamp8(f * (b - 128) + 128 + add);
   }
-  x.putImageData(id, 0, 0); return c;
+  x.putImageData(id, 0, 0); return ed.frame ? addFrame(c, ed.frame) : c;
 }
 async function thumbURL(blob){
   const c = await decodeToCanvas(blob, 220); return c.toDataURL("image/jpeg", 0.75);
@@ -978,13 +1001,16 @@ function imageIntent(t){
   if (/\b(black (and|&) white|grayscale|greyscale|b&w|monochrome)\b/.test(q)) ops.push(["gray", true]);
   if (/\b(rotate|turn)\b/.test(q)) ops.push(["rot", /\b(left|counter)/.test(q) ? 3 : 1]);
   if (/\b(enhance|auto|fix|improve|better|restore|clear)\b/.test(q)) ops.push(["auto", true]);
+  if (/\b(no|remove|without|delete)\b.*\b(frame|border)\b/.test(q)) ops.push(["frame", null]);
+  else if (/\b(frame|border|polaroid)\b/.test(q)) ops.push(["frame", makeFrame(q)]);
   if (/\b(reset|original|undo)\b/.test(q)) ops.push(["reset", true]);
   return ops.length ? ops : null;
 }
 function applyOps(ops){
   const ed = attach.ed, said = [];
   for (const [k, v] of ops) {
-    if (k === "reset") { Object.assign(ed, { b:0, c:0, s:0, gray:false, rot:0, auto:false }); said.push("reset to the original"); }
+    if (k === "reset") { Object.assign(ed, { b:0, c:0, s:0, gray:false, rot:0, auto:false, frame:null, fi:-1 }); said.push("reset to the original"); }
+    else if (k === "frame") { ed.frame = v; said.push(v ? "added a frame" : "removed the frame"); }
     else if (k === "b") { ed.b = Math.max(-100, Math.min(100, ed.b + v)); said.push(`brightness ${ed.b > 0 ? "+" : ""}${ed.b}`); }
     else if (k === "c") { ed.c = Math.max(-100, Math.min(100, ed.c + v)); said.push(`contrast ${ed.c > 0 ? "+" : ""}${ed.c}`); }
     else if (k === "s") { ed.s = Math.max(-100, Math.min(100, ed.s + v)); said.push(`colour ${ed.s > 0 ? "+" : ""}${ed.s}`); }
@@ -1041,15 +1067,16 @@ function renderPreview(){
         <label>☀ Brightness<input type="range" id="eB" min="-100" max="100" value="${e.b}"></label>
         <label>◐ Contrast<input type="range" id="eC" min="-100" max="100" value="${e.c}"></label>
         <label>🎨 Colour<input type="range" id="eS" min="-100" max="100" value="${e.s}"></label>
-        <div class="tb"><button data-e="auto">✨ Auto</button><button data-e="gray">⚪ B&amp;W</button><button data-e="rot">⟳ Rotate</button><button data-e="reset">↩ Reset</button><button data-e="save">⤓ Save</button><button data-e="x">✕ Remove</button></div>
-        <small>Edits run on your device. Ask “what is in this image?” to describe it, or type “make it brighter”.</small>
+        <div class="tb"><button data-e="auto">✨ Auto</button><button data-e="gray">⚪ B&amp;W</button><button data-e="rot">⟳ Rotate</button><button data-e="frame">🖼 Frame${e.frame ? ": " + FRAME_PRESETS[e.fi] : ""}</button><button data-e="reset">↩ Reset</button><button data-e="save">⤓ Save</button><button data-e="x">✕ Remove</button></div>
+        <small>Edits run on your device. Type “add a gold frame”, “make it brighter” or “black and white”, or ask “what is in this image?”.</small>
       </div></div>`;
     $("eB").oninput = ev => { e.b = +ev.target.value; scheduleEdit(); }; $("eC").oninput = ev => { e.c = +ev.target.value; scheduleEdit(); }; $("eS").oninput = ev => { e.s = +ev.target.value; e.gray = false; scheduleEdit(); };
     p.querySelector(".tb").onclick = ev => {
       const k = ev.target.dataset && ev.target.dataset.e; if (!k) return;
       if (k === "x") return clearAttach(); if (k === "save") return saveEdited();
       if (k === "auto") e.auto = !e.auto; if (k === "gray") e.gray = !e.gray; if (k === "rot") e.rot = (e.rot + 1) % 4;
-      if (k === "reset") Object.assign(e, { b:0, c:0, s:0, gray:false, rot:0, auto:false });
+      if (k === "frame") { e.fi = ((e.fi == null ? -1 : e.fi) + 1) % (FRAME_PRESETS.length + 1); e.frame = e.fi < FRAME_PRESETS.length ? makeFrame(FRAME_PRESETS[e.fi]) : null; }
+      if (k === "reset") Object.assign(e, { b:0, c:0, s:0, gray:false, rot:0, auto:false, frame:null, fi:-1 });
       applyEdit().then(renderPreview);
     };
     $("input").placeholder = "Ask about this image, or say “make it brighter”"; return;
@@ -1073,7 +1100,7 @@ function clearAttach(){ if (attach) attach.frames.forEach(f => URL.revokeObjectU
 function saveHistory(){ LS.set("amai2.history", history.slice(-200)); LS.set("amai2.mode", mode); }
 function metaLine(e){
   const parts = [e.model];
-  if (e.tin != null) parts.push(`read ${fmtN(e.tin)}${e.est ? "~" : ""} · wrote ${fmtN(e.tout)} tokens`);
+  if (e.tin != null) parts.push(e.tin ? `read ${fmtN(e.tin)}${e.est ? "~" : ""} · wrote ${fmtN(e.tout)} tokens` : `wrote ${fmtN(e.tout)} tokens`);
   if (e.tps) parts.push(e.tps.toFixed(1) + " tok/s");
   parts.push(`${e.calls} network call${e.calls === 1 ? "" : "s"}`);
   if (e.offline) parts.push("answered offline ✈");
@@ -1147,8 +1174,8 @@ async function ask(fromVoice){
   if (!text && !hasAtt && !doc) return;
   if (purpose === "photo" && !hasAtt) return toast("Add a photo or video first (tap 📎).");
   if (hasAtt && attach.kind === "image" && text) { const ops = imageIntent(text); if (ops) return editByCommand(text, ops); }
-  if (hasAtt && !visionReady() && !(await ensure("vlm"))) return;
-  if (!hasAtt && !engine && !(await ensure("text"))) return;
+  if (hasAtt && !visionReady()) { $("send").disabled = true; const ok = await ensure("vlm"); syncComposer(); if (!ok) return; }
+  if (!hasAtt && !engine) { $("send").disabled = true; const ok = await ensure("text"); syncComposer(); if (!ok) return; }
   const q = text || (doc && !hasAtt ? "Summarize this file." : "");
   startBusy(); stopSpeak();
   $("input").value = ""; autosize();
@@ -1199,7 +1226,7 @@ async function runVision(text, a, paint){
       a.content = attach.kind === "video" ? parts.join("\n") : "I see: " + parts[0]; paint();
     }
     if (attach.kind !== "video") a.content += ".";
-    if (text && !/^(describe|what is|what's|caption)/i.test(text)) a.content += "\n\n(This light model describes what is in a picture but cannot answer detailed questions. Pick SmolVLM in Models for that, on phones with enough memory.)";
+    if (text && !/^(describe|what is|what's|caption)/i.test(text)) a.content += "\n\n(This light model only describes pictures. To edit, type things like “add a gold frame” or “make it brighter”. For questions about a picture, choose SmolVLM under ‹ Models → Image & video, if your phone has the memory.)";
     a.tin = 0; a.tout = a.content.split(/\s+/).length; a.est = true; return;
   }
   const imgs = await Promise.all(attach.frames.map(f => tf.RawImage.fromBlob(f.blob)));
