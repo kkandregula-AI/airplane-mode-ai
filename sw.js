@@ -1,7 +1,7 @@
 /* Airplane Mode AI - service worker
    Caches the app shell and the web-llm library files so the whole app opens offline.
    Model weights are cached separately by web-llm itself (Cache Storage), so they are not touched here. */
-const VERSION = "aimode-v14";
+const VERSION = "aimode-v15";
 const SHELL = ["./", "./index.html", "./manifest.webmanifest", "./icon.svg", "./icon-192.png", "./icon-512.png"];
 
 self.addEventListener("install", e => {
@@ -34,14 +34,16 @@ self.addEventListener("fetch", e => {
     return;
   }
 
-  // Same-origin: serve from cache instantly, refresh in the background.
+  // The app page and scripts: network first (so a new version shows up on the very next open), cache when offline.
   e.respondWith(
-    caches.match(req, { ignoreSearch: true }).then(hit => {
-      const net = fetch(req).then(res => {
+    new Promise(resolve => {
+      let done = false;
+      const fromCache = () => caches.match(req, { ignoreSearch: true }).then(hit => hit || (req.mode === "navigate" ? caches.match("./index.html") : undefined));
+      const t = setTimeout(() => { if (!done) fromCache().then(h => { if (h && !done) { done = true; resolve(h); } }); }, 3500);
+      fetch(req, { cache: "no-cache" }).then(res => {
         if (res && res.ok) { const copy = res.clone(); caches.open(VERSION).then(c => c.put(req, copy)); }
-        return res;
-      }).catch(() => hit || (req.mode === "navigate" ? caches.match("./index.html") : undefined));
-      return hit || net;
+        if (!done) { done = true; clearTimeout(t); resolve(res); }
+      }).catch(() => { clearTimeout(t); fromCache().then(h => { if (!done) { done = true; resolve(h || Response.error()); } }); });
     })
   );
 });

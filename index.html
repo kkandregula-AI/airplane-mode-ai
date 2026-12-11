@@ -246,7 +246,7 @@ body:not(.in-start) .logo{display:none}body:not(.in-start) #pilltxt{display:none
 </main>
 
 <footer>
-  Models run on this device: no server, no API key. Only the optional “Instant” dictation uses your browser’s own speech service.<br>
+  <span id="verTag" style="opacity:.6">v3.3</span> · Models run on this device: no server, no API key. Only the optional “Instant” dictation uses your browser’s own speech service.<br>
   Designed &amp; Architected by Krishnamurthy Kandregula · Made by Claude
 </footer>
 
@@ -328,7 +328,7 @@ body:not(.in-start) .logo{display:none}body:not(.in-start) #pilltxt{display:none
 /* ============================================================
    CONFIG
    ============================================================ */
-const APP_VERSION = "3.2";
+const APP_VERSION = "3.3";
 const DEF_LIBS = { webllm: "0.2.89", tf: "3.7.6" };      // versions this app was tested with
 let WEBLLM_URL, TF_DIST, TF_URL;                          // set by applyLibs() from DEF_LIBS or a user update
 const KOKORO_URL = "https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/dist/kokoro.web.js";
@@ -440,7 +440,7 @@ let sttIsEn = true, ttsKind = LS.get("amai2.ttsKind", "device"), kokoroVoice = L
 let mode = LS.get("amai2.mode", "tutor"); if (!MODES[mode]) mode = "tutor";
 let history = LS.get("amai2.history", []);
 let voiceMode = LS.get("amai2.voiceMode", false);
-let purpose = LS.get("amai2.purpose", "chat"), starting = false;
+let purpose = LS.get("amai2.purpose", "chat"), starting = false, askBody = null;
 const PURPOSES = {
   chat:  { icon:"💬", name:"Chat & PDFs", short:"Ask, write, summarize files", slot:"text", desc:"Ask questions, draft, brainstorm, write code, or tap 📎 to add a PDF or text file and ask for a summary. Loads one text model and nothing else.", ph:"Ask anything, or tap 📎 to add a PDF…", tip:"Tap 📎 to add a PDF or text file, then type “Summarize this”. Or just ask a question." },
   talk:  { icon:"🎙", name:"Voice", short:"Speak, hear the answer", slot:"text", desc:"Speak your question and hear the answer. Loads one text model, plus the speech models you choose below.", ph:"Tap 🎙 and speak…", tip:"Tap 🎙 and speak. The answer is read aloud." },
@@ -701,7 +701,7 @@ async function refreshSlot(k){
 }
 let ensuring = null;
 function setSlotProgress(k, frac, text){
-  if (ensuring === k) { const L = $("loadstat"); L.classList.remove("hide"); L.style.color = ""; L.textContent = `⏳ Loading the ${SLOTS[k].title.split(" · ")[0].toLowerCase()} model… ${Math.round(frac * 100)}%. The first load can take a minute.`; }
+  if (ensuring === k) { const L = $("loadstat"); L.classList.remove("hide"); L.style.color = ""; L.textContent = `⏳ Loading the ${SLOTS[k].title.split(" · ")[0].toLowerCase()} model… ${Math.round(frac * 100)}%. The first load can take a minute.`; if (askBody) askBody.textContent = L.textContent; }
   const b = $("bar-" + k), m = $("msg-" + k); if (b) b.style.width = Math.round(frac * 100) + "%"; if (m) m.textContent = text || "";
   if (starting) { $("pBar").style.width = Math.round(frac * 100) + "%"; $("pMsg").style.color = ""; $("pMsg").textContent = `Loading… ${Math.round(frac * 100)}% ${text || ""}`.slice(0, 160); }
 }
@@ -755,7 +755,7 @@ async function loadSlot(k){
     const m = $("msg-" + k); if (m) { m.textContent = "⚠ " + why; m.style.color = "var(--red)"; m.scrollIntoView({ block: "center", behavior: "smooth" }); }
   }
   guardClear(); working[k] = false; await refreshSlot(k); renderModelBar(); updateStorage(); updateSteps(); syncComposer();
-  if (k === "text" && loaded.text) { if (navigator.onLine) $("tip").classList.remove("hide"); renderChat(); }
+  if (k === "text" && loaded.text && !busy && !starting) { if (navigator.onLine) $("tip").classList.remove("hide"); renderChat(); }   // never redraw the chat while an answer is streaming into it
 }
 async function ensure(k){
   if (loaded[k]) return true;
@@ -1169,13 +1169,11 @@ function startBusy(){ busy = true; $("send").disabled = true; $("stop").classLis
 function endBusy(){ busy = false; $("stop").classList.add("hide"); syncComposer(); renderModelBar(); $("chat").scrollTop = $("chat").scrollHeight; }
 
 async function ask(fromVoice){
-  if (busy) return;
+  if (busy) return toast("Still working on the previous answer. Tap ■ to stop it.");
   const text = $("input").value.trim(); const hasAtt = !!attach;
   if (!text && !hasAtt && !doc) return;
   if (purpose === "photo" && !hasAtt) return toast("Add a photo or video first (tap 📎).");
   if (hasAtt && attach.kind === "image" && text) { const ops = imageIntent(text); if (ops) return editByCommand(text, ops); }
-  if (hasAtt && !visionReady()) { $("send").disabled = true; const ok = await ensure("vlm"); syncComposer(); if (!ok) return; }
-  if (!hasAtt && !engine) { $("send").disabled = true; const ok = await ensure("text"); syncComposer(); if (!ok) return; }
   const q = text || (doc && !hasAtt ? "Summarize this file." : "");
   startBusy(); stopSpeak();
   $("input").value = ""; autosize();
@@ -1189,7 +1187,14 @@ async function ask(fromVoice){
   const before = netCount(), wasOnline = navigator.onLine, t0 = performance.now();
   let raf = 0; const paint = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; body.innerHTML = md(a.content || "…"); $("chat").scrollTop = $("chat").scrollHeight; }); };
   try {
-    if (hasAtt) await runVision(text, a, paint); else await runText(text, a, paint);
+    let ready = true;
+    if ((hasAtt && !visionReady()) || (!hasAtt && !engine)) {
+      body.textContent = "⏳ Loading the model… the first load can take a minute."; askBody = body;
+      ready = await ensure(hasAtt ? "vlm" : "text"); askBody = null;
+      a.model = (hasAtt ? loaded.vlm : loaded.text) || "No model";
+      if (!ready) a.content = ($("loadstat").textContent || "Could not load the model.") + "\nTry ‹ Models and pick a smaller model.";
+    }
+    if (ready) { if (hasAtt) await runVision(text, a, paint); else await runText(text, a, paint); }
   } catch (e) { console.error(e); a.content = a.content || ("Something went wrong: " + (e && e.message ? e.message : e)); }
   if (raf) cancelAnimationFrame(raf);
   if (!a.tps && a.tout) a.tps = a.tout / ((performance.now() - t0) / 1000);
@@ -1204,7 +1209,7 @@ async function ask(fromVoice){
 }
 
 async function runText(text, a, paint){
-  const msgs = [{ role:"system", content: MODES[mode].sys + docPrompt() }, ...history.slice(-9, -1).map(e => ({ role: e.role === "user" ? "user" : "assistant", content: e.content || "" })).filter(m => m.content)];
+  const msgs = [{ role:"system", content: MODES[mode].sys + docPrompt() }, ...history.slice(doc ? -3 : -9, -1).map(e => ({ role: e.role === "user" ? "user" : "assistant", content: e.content || "" })).filter(m => m.content)];
   const stream = await engine.chat.completions.create({ messages: msgs, stream: true, stream_options: { include_usage: true }, temperature: 0.7, max_tokens: 700 });
   let chunks = 0, raw = "";
   for await (const c of stream) {
