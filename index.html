@@ -287,7 +287,7 @@ body:not(.in-start) .logo{display:none}body:not(.in-start) #pilltxt{display:none
 </main>
 
 <footer>
-  <span id="verTag" style="opacity:.6">v3.14</span> · Models run on this device: no server, no API key. Only the optional “Instant” dictation uses your browser’s own speech service.<br>
+  <span id="verTag" style="opacity:.6">v3.15</span> · Models run on this device: no server, no API key. Only the optional “Instant” dictation uses your browser’s own speech service.<br>
   Designed &amp; Architected by Krishnamurthy Kandregula · Made by Claude
 </footer>
 
@@ -375,7 +375,7 @@ body:not(.in-start) .logo{display:none}body:not(.in-start) #pilltxt{display:none
 /* ============================================================
    CONFIG
    ============================================================ */
-const APP_VERSION = "3.14";
+const APP_VERSION = "3.15";
 const DEF_LIBS = { webllm: "0.2.89", tf: "3.7.6" };      // versions this app was tested with
 let WEBLLM_URL, TF_DIST, TF_URL;                          // set by applyLibs() from DEF_LIBS or a user update
 const KOKORO_URL = "https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/dist/kokoro.web.js";
@@ -1351,16 +1351,32 @@ async function runTextSafe(text, a, paint, ground, body){
     await runText(text, a, paint, ground);
   }
 }
+/* Small models can fall into a loop and repeat one sentence until the token limit. Detect it, stop, and keep one copy. */
+function loopCut(s){
+  if (s.length < 120) return -1;
+  const tail = s.slice(-640);
+  for (let L = 16; L <= 200; L++) {
+    if (tail.length < 3 * L) break;
+    const u = tail.slice(-L); let k = 1;
+    while (tail.length >= (k + 1) * L && tail.slice(-(k + 1) * L, -k * L) === u) k++;
+    if (k >= 3) return s.length - (k - 1) * L;
+  }
+  return -1;
+}
 async function runText(text, a, paint, ground){
   const msgs = [{ role:"system", content: MODES[mode].sys + HONEST + docPrompt() + (ground ? `\n\nUse the reference text below to answer. Prefer it over your own memory, and do not add facts that are not in it. If it does not answer the question, say you are not sure.\nReference (from Wikipedia):\n${ground.text}` : "") }, ...cleanHistory(doc ? 3 : isTiny() ? 3 : 6)];
-  const stream = await engine.chat.completions.create({ messages: msgs, stream: true, stream_options: { include_usage: true }, temperature: isTiny() ? 0.2 : 0.3, top_p: 0.9, max_tokens: 700 });
+  const stream = await engine.chat.completions.create({ messages: msgs, stream: true, stream_options: { include_usage: true }, temperature: 0.4, top_p: 0.9, frequency_penalty: 0.25, max_tokens: 700 });
   let chunks = 0, raw = "";
   for await (const c of stream) {
     const d = c.choices[0] && c.choices[0].delta && c.choices[0].delta.content;
-    if (d) { raw += d; a.content = stripThink(raw) || "Thinking…"; chunks++; paint(); }
+    if (d) {
+      raw += d; a.content = stripThink(raw) || "Thinking…"; chunks++; paint();
+      if (chunks % 6 === 0) { const cut = loopCut(raw); if (cut > 0) { raw = raw.slice(0, cut); a.looped = true; try { engine.interruptGenerate(); } catch(_){} break; } }
+    }
     if (c.usage) { a.tin = c.usage.prompt_tokens; a.tout = c.usage.completion_tokens; if (c.usage.extra && c.usage.extra.decode_tokens_per_s) a.tps = c.usage.extra.decode_tokens_per_s; }
   }
-  if (!stripThink(raw)) a.content = "";
+  if (a.looped) a.content = stripThink(raw).trim() + "\n\n⚠ Stopped: the small model started repeating itself. Try asking again in different words, or use a larger model.";
+  else if (!stripThink(raw)) a.content = "";
   if (a.tin == null) { a.tin = Math.round(msgs.reduce((s, m) => s + m.content.length, 0) / 4); a.tout = chunks; a.est = true; }
 }
 
