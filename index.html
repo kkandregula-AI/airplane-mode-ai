@@ -287,7 +287,7 @@ body:not(.in-start) .logo{display:none}body:not(.in-start) #pilltxt{display:none
 </main>
 
 <footer>
-  <span id="verTag" style="opacity:.6">v3.9</span> · Models run on this device: no server, no API key. Only the optional “Instant” dictation uses your browser’s own speech service.<br>
+  <span id="verTag" style="opacity:.6">v3.10</span> · Models run on this device: no server, no API key. Only the optional “Instant” dictation uses your browser’s own speech service.<br>
   Designed &amp; Architected by Krishnamurthy Kandregula · Made by Claude
 </footer>
 
@@ -375,7 +375,7 @@ body:not(.in-start) .logo{display:none}body:not(.in-start) #pilltxt{display:none
 /* ============================================================
    CONFIG
    ============================================================ */
-const APP_VERSION = "3.9";
+const APP_VERSION = "3.10";
 const DEF_LIBS = { webllm: "0.2.89", tf: "3.7.6" };      // versions this app was tested with
 let WEBLLM_URL, TF_DIST, TF_URL;                          // set by applyLibs() from DEF_LIBS or a user update
 const KOKORO_URL = "https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/dist/kokoro.web.js";
@@ -1193,11 +1193,12 @@ function decorateAnswer(d, e){
   d.querySelectorAll(".meta,.acts").forEach(n => n.remove());
   const m = document.createElement("span"); m.className = "meta"; m.textContent = metaLine(e); d.appendChild(m);
   const a = document.createElement("div"); a.className = "acts";
-  a.innerHTML = `<button data-a="speak">🔊 Listen</button><button data-a="copy">⧉ Copy</button><button data-a="export">⤓ Export Q&amp;A</button>`;
+  a.innerHTML = `<button data-a="speak">🔊 Listen</button><button data-a="copy">⧉ Copy</button><button data-a="export">⤓ Export Q&amp;A</button><button data-a="del">🗑 Delete</button>`;
   a.onclick = ev => {
     const b = ev.target.closest("button"); if (!b) return;
     if (b.dataset.a === "speak") speak(e.content);
     if (b.dataset.a === "copy") navigator.clipboard.writeText(e.content).then(() => toast("Copied"), () => toast("Copy failed"));
+    if (b.dataset.a === "del") { if (busy) return toast("Wait for the answer to finish, or tap ■ to stop."); const pair = pairFor(e); history = history.filter(x => !pair.includes(x)); saveHistory(); renderChat(); toast("Question and answer deleted"); }
     if (b.dataset.a === "export") { const pair = pairFor(e); download(`airplane-ai-qa-${stamp()}.md`, toMarkdown(pair, "Single question & answer"), "text/markdown"); }
   };
   d.appendChild(a);
@@ -1235,6 +1236,7 @@ function renderModes(){
     wb.onclick = () => { LS.set("amai2.wiki", !wikiOn()); renderModes(); toast(wikiOn() ? "Facts are checked on Wikipedia when you are online (uses internet)" : "Fully offline: answers come only from the model's memory", 4500); };
     m.appendChild(wb);
   }
+  const cb = document.createElement("button"); cb.className = "chip voice"; cb.id = "chipClear"; cb.textContent = "🗑 Clear chat"; cb.title = "Delete all questions and answers"; cb.onclick = clearChatNow; m.appendChild(cb);
   if (!attach) $("input").placeholder = MODES[mode].ph;
 }
 function syncComposer(){
@@ -1315,9 +1317,20 @@ async function wikiLookup(text){
     const top = pages.slice(0, 2); return { title: top[0].title, text: top.map(pg => `${pg.title}: ${pg.extract.replace(/\s+/g, " ").trim().slice(0, 700)}`).join("\n\n") };
   } catch(e){ return null; } finally { clearTimeout(timer); }
 }
+/* Earlier answers from a different model, or answers that were not checked, are left out of the prompt: a small model copies earlier mistakes. */
+function cleanHistory(n){
+  const h = history.slice(-n - 1, -1), out = [];
+  for (let i = 0; i < h.length; i++) {
+    const e = h[i], bad = x => x && x.role !== "user" && (x.unverified || (x.model && x.model !== loaded.text));
+    if (e.role === "user") { if (bad(h[i + 1])) { i++; continue; } }
+    else if (bad(e)) continue;
+    out.push({ role: e.role === "user" ? "user" : "assistant", content: e.content || "" });
+  }
+  return out.filter(m => m.content);
+}
 async function runText(text, a, paint, ground){
-  const msgs = [{ role:"system", content: MODES[mode].sys + HONEST + docPrompt() + (ground ? `\n\nUse the reference text below to answer. Prefer it over your own memory, and do not add facts that are not in it. If it does not answer the question, say you are not sure.\nReference (from Wikipedia):\n${ground.text}` : "") }, ...history.slice(doc ? -3 : isTiny() ? -3 : -9, -1).map(e => ({ role: e.role === "user" ? "user" : "assistant", content: e.content || "" })).filter(m => m.content)];
-  const stream = await engine.chat.completions.create({ messages: msgs, stream: true, stream_options: { include_usage: true }, temperature: isTiny() ? 0.25 : 0.5, top_p: 0.9, max_tokens: 700 });
+  const msgs = [{ role:"system", content: MODES[mode].sys + HONEST + docPrompt() + (ground ? `\n\nUse the reference text below to answer. Prefer it over your own memory, and do not add facts that are not in it. If it does not answer the question, say you are not sure.\nReference (from Wikipedia):\n${ground.text}` : "") }, ...cleanHistory(doc ? 3 : isTiny() ? 3 : 6)];
+  const stream = await engine.chat.completions.create({ messages: msgs, stream: true, stream_options: { include_usage: true }, temperature: isTiny() ? 0.2 : 0.3, top_p: 0.9, max_tokens: 700 });
   let chunks = 0, raw = "";
   for await (const c of stream) {
     const d = c.choices[0] && c.choices[0].delta && c.choices[0].delta.content;
@@ -1871,7 +1884,13 @@ $("stop").onclick = () => { try { engine && engine.interruptGenerate(); } catch(
 $("micBtn").onclick = toggleMic;
 $("input").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(); } });
 $("input").addEventListener("input", autosize);
-$("bClear").onclick = () => { if (history.length && !confirm("Clear the chat on screen and in saved history? Token counts are kept.")) return; history = []; saveHistory(); renderChat(); };
+function clearChatNow(){
+  if (busy) return toast("Wait for the answer to finish, or tap ■ to stop.");
+  if (!history.length) return toast("The chat is already empty");
+  if (!confirm("Delete all questions and answers? Token counts are kept.")) return;
+  history = []; saveHistory(); renderChat(); renderModes(); toast("Chat cleared");
+}
+$("bClear").onclick = clearChatNow;
 
 /* ============================================================
    BOOT
