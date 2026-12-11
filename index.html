@@ -43,6 +43,17 @@ body:not(.in-start) .brand small{display:none}
 #start{max-width:900px;width:100%;margin:0 auto;padding:8px 16px 16px;display:flex;flex-direction:column;gap:12px;flex:1;min-width:0}
 .scard{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:8px}
 .scard h2{font-size:18px}
+.honest{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px 16px}
+.honest h1{font-size:19px;line-height:1.25;margin:0 0 4px}
+.honest .sub{color:var(--mute);font-size:13px;margin-bottom:8px}
+.honest summary{cursor:pointer;font-family:var(--mono);font-size:11px;letter-spacing:1px;color:var(--amber);padding:6px 0}
+.honest h3{font-size:13px;margin:10px 0 4px}
+.honest h3.ok{color:var(--green)} .honest h3.no{color:var(--amber)}
+.honest ul{margin:0;padding-left:18px;font-size:13px;line-height:1.5}
+.honest .fine{color:var(--mute);font-size:12px;margin-top:8px}
+#pOffline{font-size:13px;border-radius:10px;padding:8px 10px;border:1px solid var(--line);background:var(--panel2)}
+#pOffline.ready{border-color:rgba(61,220,151,.5);background:rgba(61,220,151,.08);color:var(--green)}
+#pOffline.first{border-color:rgba(255,176,32,.5);background:rgba(255,176,32,.08);color:var(--amber)}
 .scard label{font-family:var(--mono);font-size:10.5px;letter-spacing:1px;color:var(--mute);margin-top:6px}
 .scard select{width:100%;font-size:15px;padding:12px 10px}
 .scard .pdesc{color:var(--mute);font-size:13px}
@@ -203,6 +214,28 @@ body:not(.in-start) .logo{display:none}body:not(.in-start) #pilltxt{display:none
 <div id="crash" class="tip hide" style="color:var(--red);border-color:rgba(255,107,107,.5);background:rgba(255,107,107,.08);max-width:868px;width:calc(100% - 32px);margin:6px auto 0"></div>
 
 <section id="start">
+  <div class="honest">
+    <h1>✈ AI that runs on your phone. No internet needed.</h1>
+    <div class="sub">Download a model once. After that it works in airplane mode: nothing is sent anywhere, no account, no API key.</div>
+    <details open><summary>WHAT WORKS, AND WHAT DOESN'T</summary>
+      <h3 class="ok">✅ Works offline, and works well</h3>
+      <ul>
+        <li>Summarize a PDF or text file you attach</li>
+        <li>Rewrite, fix grammar, shorten, change the tone</li>
+        <li>Pull key points or a to-do list out of your notes</li>
+        <li>Describe a photo, brighten it, add a frame</li>
+        <li>Short code help (check the result before using it)</li>
+      </ul>
+      <h3 class="no">⚠ Not reliable. Don't trust it for:</h3>
+      <ul>
+        <li><b>Facts and general knowledge.</b> Small models guess, and are often confidently wrong. They don't know recent news or newer terms.</li>
+        <li>Maths, dates, names, medical, legal or money advice</li>
+        <li>Very long documents (only the first part is read)</li>
+        <li>Voice on iPhone: the offline voice models don't fit, so it uses Apple's speech service, which needs internet</li>
+      </ul>
+      <div class="fine">These are small "distilled" models, chosen so they fit on a phone. They are good helpers for text you give them, not an encyclopedia. The optional 🌐 Wikipedia check does need internet, and you can turn it off.</div>
+    </details>
+  </div>
   <div class="scard">
     <h2>What do you want to do?</h2>
     <div class="pcards" id="pCards"></div>
@@ -215,6 +248,7 @@ body:not(.in-start) .logo{display:none}body:not(.in-start) #pilltxt{display:none
     <div id="pSpeechWrap" class="hide"><label for="pSpeech">SPEECH INPUT (your voice → text)</label><select id="pSpeech" style="margin-top:6px"></select>
       <label for="pVoice" style="display:block;margin-top:10px">VOICE OUTPUT (answer read aloud)</label><select id="pVoice" style="margin-top:6px"></select></div>
     <div class="loads" id="pLoads"></div>
+    <div id="pOffline"></div>
     <div class="bar"><div id="pBar"></div></div>
     <div class="sm-msg" id="pMsg"></div>
     <button class="btn go" id="pStart">Start</button>
@@ -253,7 +287,7 @@ body:not(.in-start) .logo{display:none}body:not(.in-start) #pilltxt{display:none
 </main>
 
 <footer>
-  <span id="verTag" style="opacity:.6">v3.8</span> · Models run on this device: no server, no API key. Only the optional “Instant” dictation uses your browser’s own speech service.<br>
+  <span id="verTag" style="opacity:.6">v3.9</span> · Models run on this device: no server, no API key. Only the optional “Instant” dictation uses your browser’s own speech service.<br>
   Designed &amp; Architected by Krishnamurthy Kandregula · Made by Claude
 </footer>
 
@@ -341,7 +375,7 @@ body:not(.in-start) .logo{display:none}body:not(.in-start) #pilltxt{display:none
 /* ============================================================
    CONFIG
    ============================================================ */
-const APP_VERSION = "3.8";
+const APP_VERSION = "3.9";
 const DEF_LIBS = { webllm: "0.2.89", tf: "3.7.6" };      // versions this app was tested with
 let WEBLLM_URL, TF_DIST, TF_URL;                          // set by applyLibs() from DEF_LIBS or a user update
 const KOKORO_URL = "https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/dist/kokoro.web.js";
@@ -465,8 +499,8 @@ function fallbackText(failId){
   return ok(TEXT_MODELS[0].id) ? TEXT_MODELS[0].id : null;
 }
 const PURPOSES = {
-  chat:  { icon:"💬", name:"Chat & PDFs", short:"Ask, write, summarize files", slot:"text", desc:"Ask questions, draft, brainstorm, write code, or tap 📎 to add a PDF or text file and ask for a summary. Loads one text model and nothing else.", ph:"Ask anything, or tap 📎 to add a PDF…", tip:"Tap 📎 to add a PDF or text file, then type “Summarize this”. Or just ask a question." },
-  talk:  { icon:"🎙", name:"Voice", short:"Speak, hear the answer", slot:"text", desc:"Speak your question and hear the answer. Loads one text model, plus the speech models you choose below.", ph:"Tap 🎙 and speak…", tip:"Tap 🎙 and speak. The answer is read aloud." },
+  chat:  { icon:"💬", name:"Chat & PDFs", short:"Summarize, rewrite, extract", slot:"text", desc:"Best use: tap 📎 to add a PDF or text file, or paste your own text, then ask for a summary, a rewrite or key points. Works with no internet. Not for facts: small models often get those wrong. Loads one text model and nothing else.", ph:"Paste text or tap 📎 to add a PDF, then say what to do…", tip:"Tap 📎 to add a PDF or text file, then type “Summarize this”. For facts, don\u2019t rely on a small model." },
+  talk:  { icon:"🎙", name:"Voice", short:"Speak, hear the answer", slot:"text", desc:"Speak and hear the answer. Offline voice models work on desktop and Android. On iPhone, speech input uses Apple\u2019s service, which needs internet. Loads one text model, plus the speech models you choose below.", ph:"Tap 🎙 and speak…", tip:"Tap 🎙 and speak. The answer is read aloud." },
   photo: { icon:"🖼", name:"Image & video", short:"Describe or fix photos, video", slot:"vlm", desc:"Describe a photo, read a short video (sampled frames), or brighten and fix a photo. Loads one vision model only, no text model. Light captioner describes pictures; SmolVLM also answers questions and understands video.", ph:"Ask about the photo, or say “make it brighter”…", tip:"Tap 📎 to add a photo or video, then ask. Try “make it brighter”." },
 };
 if (purpose === "doc") purpose = "chat";
@@ -1717,6 +1751,7 @@ document.querySelectorAll("dialog").forEach(d => {
 /* ============================================================
    START SCREEN: pick a purpose, load only what it needs
    ============================================================ */
+{ const hd = document.querySelector(".honest details"); if (hd) { if (LS.get("amai2.honestClosed", false)) hd.open = false; hd.addEventListener("toggle", () => LS.set("amai2.honestClosed", !hd.open)); } }
 function fillPurpose(){
   const ps = $("purpose"); if (!ps.options.length) for (const [k, v] of Object.entries(PURPOSES)) { const o = document.createElement("option"); o.value = k; o.textContent = v.name; ps.appendChild(o); }
   if (!PURPOSES[purpose]) purpose = "chat"; ps.value = purpose;
@@ -1764,10 +1799,14 @@ function isReady(k){
 function updateStartInfo(){
   const need = needSlots(), pm = $("pModel");
   const txt = PURPOSES[$("purpose").value].slot === "text", tiny = /SmolLM2|Qwen2\.5-0\.5B/i.test(pm.value);
-  $("pNote").textContent = !txt ? "" : tiny ? "Small models are good at rewriting, summarizing, code and answering from your own PDF, but they often get general-knowledge questions wrong. For facts, pick a larger model." : "";
+  $("pNote").textContent = !txt ? "" : tiny ? "This is a small model: good for rewriting and summarizing text you give it, often wrong on facts. A larger model is better, but may not fit this phone." : "";
   const big = $("pBig"); big.classList.toggle("hide", !(txt && isIOS)); big.textContent = LS.get("amai2.big", false) ? "Hide larger models (safer for the iPhone)" : "Show larger, smarter models (needs a recent iPhone, may close the app)";
   const names = need.map(k => k === "stt" ? $("pSpeech").selectedOptions[0].textContent.split(" ·")[0] : k === "tts" ? "Kokoro voice" : (pm.selectedOptions[0] ? pm.selectedOptions[0].textContent : ""));
   $("pLoads").innerHTML = `Loads only: <b>${esc(names.join(" + "))}</b><br><span style="color:var(--mute)">Everything else stays unloaded to save memory.</span>`;
+  const po = $("pOffline"), real = need.filter(k => !(k === "tts" && slotModelId(k) === "device") && !(k === "stt" && slotModelId(k) === "instant"));
+  const onDev = real.every(k => isReady(k) || cached[k + ":" + slotModelId(k)]), instant = need.includes("stt") && $("pSpeech").value === "instant";
+  po.className = onDev ? "ready" : "first";
+  po.textContent = (onDev ? "✈ This model is on your phone: it works with no internet." : "⬇ First time: needs internet once to download this model. After that, no internet.") + (instant ? " Speech input uses the browser service, which does need internet." : "");
   $("pStart").textContent = need.every(isReady) ? "Continue ›" : "Start ›";
 }
 function showStart(){
