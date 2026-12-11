@@ -287,7 +287,7 @@ body:not(.in-start) .logo{display:none}body:not(.in-start) #pilltxt{display:none
 </main>
 
 <footer>
-  <span id="verTag" style="opacity:.6">v3.13</span> · Models run on this device: no server, no API key. Only the optional “Instant” dictation uses your browser’s own speech service.<br>
+  <span id="verTag" style="opacity:.6">v3.14</span> · Models run on this device: no server, no API key. Only the optional “Instant” dictation uses your browser’s own speech service.<br>
   Designed &amp; Architected by Krishnamurthy Kandregula · Made by Claude
 </footer>
 
@@ -375,7 +375,7 @@ body:not(.in-start) .logo{display:none}body:not(.in-start) #pilltxt{display:none
 /* ============================================================
    CONFIG
    ============================================================ */
-const APP_VERSION = "3.13";
+const APP_VERSION = "3.14";
 const DEF_LIBS = { webllm: "0.2.89", tf: "3.7.6" };      // versions this app was tested with
 let WEBLLM_URL, TF_DIST, TF_URL;                          // set by applyLibs() from DEF_LIBS or a user update
 const KOKORO_URL = "https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/dist/kokoro.web.js";
@@ -1282,7 +1282,7 @@ async function ask(fromVoice){
       ground = await wikiLookup(text);
       if (ground) a.src = "Wikipedia · " + ground.title; else a.unverified = true;
     } else if (ready && !hasAtt && factualAsk(text)) a.unverified = true;          // offline, or Wikipedia check switched off
-    if (ready) { if (hasAtt) await runVision(text, a, paint); else await runText(text, a, paint, ground); }
+    if (ready) { if (hasAtt) await runVision(text, a, paint); else await runTextSafe(text, a, paint, ground, body); }
     if (a.unverified && a.content) a.content += (navigator.onLine && wikiOn()) ? "\n\n⚠ Not checked: no matching Wikipedia page was found, so this comes from the small model's memory and may be wrong." : "\n\n⚠ Not checked: no internet (or the Wikipedia check is off), so this is only the small model's memory. Names, places, dates and numbers are often wrong. Verify before you use it.";
   } catch (e) { console.error(e); a.content = a.content || ("Something went wrong: " + (e && e.message ? e.message : e)); }
   if (raf) cancelAnimationFrame(raf);
@@ -1333,6 +1333,23 @@ function cleanHistory(n){
     out.push({ role: e.role === "user" ? "user" : "assistant", content: e.content || "" });
   }
   return out.filter(m => m.content);
+}
+/* If the phone has released the model's GPU memory (after a page kill, or the app was in the background), the engine is dead
+   although the screen still shows it as ready. Reload it once and retry instead of showing an error. */
+const DEAD_ENGINE = /disposed|device.{0,14}(lost|destroyed)|not loaded|has been (destroyed|released)|already (been )?(freed|deleted)/i;
+async function runTextSafe(text, a, paint, ground, body){
+  try { await runText(text, a, paint, ground); }
+  catch (e) {
+    if (!DEAD_ENGINE.test(String((e && e.message) || e))) throw e;
+    console.warn("engine was released, reloading", e);
+    a.content = ""; a.tin = a.tout = null; body.textContent = "♻ The phone released the model from memory. Reloading it, then answering…";
+    try { if (engine) await engine.unload(); } catch(_){}
+    engine = null; loaded.text = null; renderModelBar();
+    askBody = body; const ok = await ensure("text"); askBody = null;
+    if (!ok) throw new Error("The model could not be reloaded. Tap ‹ Models, close other apps, and start again.");
+    a.model = loaded.text || a.model;
+    await runText(text, a, paint, ground);
+  }
 }
 async function runText(text, a, paint, ground){
   const msgs = [{ role:"system", content: MODES[mode].sys + HONEST + docPrompt() + (ground ? `\n\nUse the reference text below to answer. Prefer it over your own memory, and do not add facts that are not in it. If it does not answer the question, say you are not sure.\nReference (from Wikipedia):\n${ground.text}` : "") }, ...cleanHistory(doc ? 3 : isTiny() ? 3 : 6)];
@@ -1941,13 +1958,14 @@ async function boot(){
   guardClear();
   if (crashed) {
     const c = $("crash"); c.innerHTML = `The app was closed by your phone while <b>${esc(crashed)}</b>, most likely because it ran out of memory. Automatic loading is paused so it does not repeat. Close other apps and tabs and load one model at a time. For speech, use <b>Instant dictation</b> (no download); for text, a smaller model (SmolLM2 360M or Qwen2.5 0.5B).`;
-    c.classList.remove("hide"); LS.set("amai2.noAuto", true);
+    c.classList.remove("hide"); LS.set("amai2.noAuto", true); c.onclick = () => c.classList.add("hide"); c.style.cursor = "pointer";
     if (g && g.slot === "text") {
       const fb = fallbackText(g.id) || TEXT_MODELS[0].id;
       selected.text = fb; LS.set("amai2.sel", selected);
       const sel = $("sel-text"); if (sel && [...sel.options].some(o => o.value === fb)) sel.value = fb;
       c.innerHTML += ` <b>${esc(nameOfText(g.id))} did not fit in this phone's memory, so ${esc(nameOfText(fb))} is selected instead.</b>`;
     }
+    c.innerHTML += `<div style="margin-top:6px;opacity:.7">Tap this message to dismiss.</div>`;
   }
   showStart();
   renderEngines(); renderUpdateBadge();
