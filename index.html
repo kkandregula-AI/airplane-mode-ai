@@ -287,7 +287,7 @@ body:not(.in-start) .logo{display:none}body:not(.in-start) #pilltxt{display:none
 </main>
 
 <footer>
-  <span id="verTag" style="opacity:.6">v3.10</span> · Models run on this device: no server, no API key. Only the optional “Instant” dictation uses your browser’s own speech service.<br>
+  <span id="verTag" style="opacity:.6">v3.13</span> · Models run on this device: no server, no API key. Only the optional “Instant” dictation uses your browser’s own speech service.<br>
   Designed &amp; Architected by Krishnamurthy Kandregula · Made by Claude
 </footer>
 
@@ -353,8 +353,8 @@ body:not(.in-start) .logo{display:none}body:not(.in-start) #pilltxt{display:none
     </div>
     <div id="exInfo" class="sm-msg" style="margin-bottom:10px"></div>
     <div class="grid2">
-      <button class="btn" data-fmt="md">Markdown (.md)</button>
       <button class="btn" data-fmt="pdf">📄 Formatted PDF report</button>
+      <button class="btn ghost" data-fmt="md">Markdown (.md), plain text file</button>
       <button class="btn ghost" data-fmt="txt">Plain text (.txt)</button>
       <button class="btn ghost" data-fmt="json">JSON (.json)</button>
       <button class="btn ghost" data-fmt="csv">Spreadsheet (.csv)</button>
@@ -375,7 +375,7 @@ body:not(.in-start) .logo{display:none}body:not(.in-start) #pilltxt{display:none
 /* ============================================================
    CONFIG
    ============================================================ */
-const APP_VERSION = "3.10";
+const APP_VERSION = "3.13";
 const DEF_LIBS = { webllm: "0.2.89", tf: "3.7.6" };      // versions this app was tested with
 let WEBLLM_URL, TF_DIST, TF_URL;                          // set by applyLibs() from DEF_LIBS or a user update
 const KOKORO_URL = "https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/dist/kokoro.web.js";
@@ -408,6 +408,7 @@ const VLM_MODELS = [
 const HONEST = " Be accurate and answer exactly what was asked. If you are not sure of a fact, say \"I am not sure\" instead of guessing. Never invent names, places or numbers.";
 const isTiny = () => /SmolLM2|0\.5B|360M/i.test(loaded.text || "");
 const MODES = {
+  chat:   { name: "💬 Chat",     sys: "You are a helpful, friendly assistant. Answer clearly and briefly in plain language.", ph: "Ask or type anything…" },
   tutor:  { name: "🎓 Tutor",     sys: "You are a patient tutor. Explain simply. A short everyday example is fine when it helps. Keep answers under 150 words unless asked for more.", ph: "Explain how UPI works" },
   notes:  { name: "📝 Summarize", sys: "You summarize text. Return 3 to 5 crisp bullet points, then one line starting with 'Action:' if any action is implied.", ph: "Paste notes or an article to summarize" },
   draft:  { name: "✉️ Draft",     sys: "You write clear, polite, professional messages and emails. Give a subject line when it is an email. Keep it concise.", ph: "Draft a leave request to my manager for Friday" },
@@ -487,7 +488,8 @@ const loaded = { text: null, stt: null, tts: LS.get("amai2.ttsKind", "device") =
 const working = { text: false, stt: false, tts: false, vlm: false };
 const selected = LS.get("amai2.sel", {});                              // last selected id per slot
 let sttIsEn = true, ttsKind = LS.get("amai2.ttsKind", "device"), kokoroVoice = LS.get("amai2.kvoice", "af_heart");
-let mode = LS.get("amai2.mode", "tutor"); if (!MODES[mode]) mode = "tutor";
+let mode = LS.get("amai2.mode", "chat"); if (!MODES[mode]) mode = "chat";
+if (!LS.get("amai2.modeV", 0)) { mode = "chat"; LS.set("amai2.modeV", 1); LS.set("amai2.mode", "chat"); }       // v3.12: plain Chat is the default; a mode is only on when you tap it
 let history = LS.get("amai2.history", []);
 let voiceMode = LS.get("amai2.voiceMode", false);
 let purpose = LS.get("amai2.purpose", "chat"), starting = false, askBody = null, fallbackNote = "";
@@ -1193,13 +1195,13 @@ function decorateAnswer(d, e){
   d.querySelectorAll(".meta,.acts").forEach(n => n.remove());
   const m = document.createElement("span"); m.className = "meta"; m.textContent = metaLine(e); d.appendChild(m);
   const a = document.createElement("div"); a.className = "acts";
-  a.innerHTML = `<button data-a="speak">🔊 Listen</button><button data-a="copy">⧉ Copy</button><button data-a="export">⤓ Export Q&amp;A</button><button data-a="del">🗑 Delete</button>`;
+  a.innerHTML = `<button data-a="speak">🔊 Listen</button><button data-a="copy">⧉ Copy</button><button data-a="export">📄 Save as PDF</button><button data-a="del">🗑 Delete</button>`;
   a.onclick = ev => {
     const b = ev.target.closest("button"); if (!b) return;
     if (b.dataset.a === "speak") speak(e.content);
     if (b.dataset.a === "copy") navigator.clipboard.writeText(e.content).then(() => toast("Copied"), () => toast("Copy failed"));
     if (b.dataset.a === "del") { if (busy) return toast("Wait for the answer to finish, or tap ■ to stop."); const pair = pairFor(e); history = history.filter(x => !pair.includes(x)); saveHistory(); renderChat(); toast("Question and answer deleted"); }
-    if (b.dataset.a === "export") { const pair = pairFor(e); download(`airplane-ai-qa-${stamp()}.md`, toMarkdown(pair, "Single question & answer"), "text/markdown"); }
+    if (b.dataset.a === "export") { printPDF(pairFor(e), "Single question & answer"); }
   };
   d.appendChild(a);
 }
@@ -1216,7 +1218,7 @@ function renderModes(){
   const m = $("modes"); m.innerHTML = "";
   for (const [k, v] of Object.entries(MODES)) {
     const b = document.createElement("button"); b.className = "chip" + (k === mode ? " active" : ""); b.textContent = v.name;
-    b.onclick = () => { mode = k; saveHistory(); renderModes(); if (!attach) $("input").placeholder = v.ph; }; m.appendChild(b);
+    b.onclick = () => { mode = (k === mode && k !== "chat") ? "chat" : k; saveHistory(); renderModes(); if (!attach) $("input").placeholder = v.ph; }; m.appendChild(b);
   }
   const vb = document.createElement("button"); vb.className = "chip voice" + (voiceMode ? " active" : ""); vb.textContent = "🗣 Voice mode";
   vb.title = "Speak your question; it is sent automatically and the answer is read aloud";
@@ -1279,9 +1281,9 @@ async function ask(fromVoice){
       body.textContent = "🔎 Checking Wikipedia…";
       ground = await wikiLookup(text);
       if (ground) a.src = "Wikipedia · " + ground.title; else a.unverified = true;
-    }
+    } else if (ready && !hasAtt && factualAsk(text)) a.unverified = true;          // offline, or Wikipedia check switched off
     if (ready) { if (hasAtt) await runVision(text, a, paint); else await runText(text, a, paint, ground); }
-    if (a.unverified && a.content) a.content += "\n\n(Not checked: no matching Wikipedia page was found, so this comes from the small model's memory and may be wrong.)";
+    if (a.unverified && a.content) a.content += (navigator.onLine && wikiOn()) ? "\n\n⚠ Not checked: no matching Wikipedia page was found, so this comes from the small model's memory and may be wrong." : "\n\n⚠ Not checked: no internet (or the Wikipedia check is off), so this is only the small model's memory. Names, places, dates and numbers are often wrong. Verify before you use it.";
   } catch (e) { console.error(e); a.content = a.content || ("Something went wrong: " + (e && e.message ? e.message : e)); }
   if (raf) cancelAnimationFrame(raf);
   if (!a.tps && a.tout) a.tps = a.tout / ((performance.now() - t0) / 1000);
@@ -1300,9 +1302,13 @@ async function ask(fromVoice){
    ============================================================ */
 const wikiOn = () => LS.get("amai2.wiki", true);
 function wikiWanted(text){
-  if (!wikiOn() || !navigator.onLine || doc || !["tutor", "think"].includes(mode)) return false;
+  if (!wikiOn() || !navigator.onLine || doc || !["chat", "tutor", "think"].includes(mode)) return false;
   const t = text.trim(); if (t.split(/\s+/).length < 2 || /^(hi|hello|hey|thanks|thank you|ok|okay|good (morning|evening|night))\b/i.test(t)) return false;
   return (t.match(/[\x20-\x7E]/g) || []).length / t.length > 0.9;          // English only
+}
+function factualAsk(text){            // a question where a wrong fact could slip through
+  const t = text.trim();
+  return ["chat", "tutor", "think"].includes(mode) && !doc && t.split(/\s+/).length >= 2 && !/^(hi|hello|hey|thanks|thank you|ok|okay|good (morning|evening|night))\b/i.test(t);
 }
 async function wikiLookup(text){
   const q = text.replace(/^(please\s+)?(what is|what's|what are|who is|who was|who are|explain|tell me about|do you know( about)?|define|describe|meaning of)\s+/i, "").replace(/[?.!]+$/, "").trim().slice(0, 120);
