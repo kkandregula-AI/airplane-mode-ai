@@ -253,7 +253,7 @@ body:not(.in-start) .logo{display:none}body:not(.in-start) #pilltxt{display:none
 </main>
 
 <footer>
-  <span id="verTag" style="opacity:.6">v3.7</span> · Models run on this device: no server, no API key. Only the optional “Instant” dictation uses your browser’s own speech service.<br>
+  <span id="verTag" style="opacity:.6">v3.8</span> · Models run on this device: no server, no API key. Only the optional “Instant” dictation uses your browser’s own speech service.<br>
   Designed &amp; Architected by Krishnamurthy Kandregula · Made by Claude
 </footer>
 
@@ -341,7 +341,7 @@ body:not(.in-start) .logo{display:none}body:not(.in-start) #pilltxt{display:none
 /* ============================================================
    CONFIG
    ============================================================ */
-const APP_VERSION = "3.7";
+const APP_VERSION = "3.8";
 const DEF_LIBS = { webllm: "0.2.89", tf: "3.7.6" };      // versions this app was tested with
 let WEBLLM_URL, TF_DIST, TF_URL;                          // set by applyLibs() from DEF_LIBS or a user update
 const KOKORO_URL = "https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/dist/kokoro.web.js";
@@ -374,7 +374,7 @@ const VLM_MODELS = [
 const HONEST = " Be accurate and answer exactly what was asked. If you are not sure of a fact, say \"I am not sure\" instead of guessing. Never invent names, places or numbers.";
 const isTiny = () => /SmolLM2|0\.5B|360M/i.test(loaded.text || "");
 const MODES = {
-  tutor:  { name: "🎓 Tutor",     sys: "You are a patient tutor. Explain simply, using a short everyday example (Indian context is welcome). Keep answers under 150 words unless asked for more.", ph: "Explain how UPI works" },
+  tutor:  { name: "🎓 Tutor",     sys: "You are a patient tutor. Explain simply. A short everyday example is fine when it helps. Keep answers under 150 words unless asked for more.", ph: "Explain how UPI works" },
   notes:  { name: "📝 Summarize", sys: "You summarize text. Return 3 to 5 crisp bullet points, then one line starting with 'Action:' if any action is implied.", ph: "Paste notes or an article to summarize" },
   draft:  { name: "✉️ Draft",     sys: "You write clear, polite, professional messages and emails. Give a subject line when it is an email. Keep it concise.", ph: "Draft a leave request to my manager for Friday" },
   think:  { name: "💡 Brainstorm",sys: "You are a sharp brainstorming partner. Give 5 distinct, practical ideas, each in one line, then say which one you would pick and why.", ph: "5 weekend side-project ideas for a beginner" },
@@ -1138,6 +1138,7 @@ function saveHistory(){ LS.set("amai2.history", history.slice(-200)); LS.set("am
 function metaLine(e){
   const parts = [e.model];
   if (e.tin != null) parts.push(e.tin ? `read ${fmtN(e.tin)}${e.est ? "~" : ""} · wrote ${fmtN(e.tout)} tokens` : `wrote ${fmtN(e.tout)} tokens`);
+  if (e.src) parts.push("📖 " + e.src);
   if (e.tps) parts.push(e.tps.toFixed(1) + " tok/s");
   parts.push(`${e.calls} network call${e.calls === 1 ? "" : "s"}`);
   if (e.offline) parts.push("answered offline ✈");
@@ -1194,6 +1195,12 @@ function renderModes(){
     }
   };
   m.appendChild(vb);
+  if (purpose !== "photo") {
+    const wb = document.createElement("button"); wb.className = "chip voice" + (wikiOn() ? " active" : ""); wb.textContent = "🌐 Check Wikipedia";
+    wb.title = "When online, look the topic up on Wikipedia and answer from it. Needs internet; the network-calls counter will show it.";
+    wb.onclick = () => { LS.set("amai2.wiki", !wikiOn()); renderModes(); toast(wikiOn() ? "Facts are checked on Wikipedia when you are online (uses internet)" : "Fully offline: answers come only from the model's memory", 4500); };
+    m.appendChild(wb);
+  }
   if (!attach) $("input").placeholder = MODES[mode].ph;
 }
 function syncComposer(){
@@ -1231,7 +1238,14 @@ async function ask(fromVoice){
       a.model = (hasAtt ? loaded.vlm : loaded.text) || "No model";
       if (!ready) a.content = ($("loadstat").textContent || "Could not load the model.") + "\nTry ‹ Models and pick a smaller model.";
     }
-    if (ready) { if (hasAtt) await runVision(text, a, paint); else await runText(text, a, paint); }
+    let ground = null;
+    if (ready && !hasAtt && wikiWanted(text)) {
+      body.textContent = "🔎 Checking Wikipedia…";
+      ground = await wikiLookup(text);
+      if (ground) a.src = "Wikipedia · " + ground.title; else a.unverified = true;
+    }
+    if (ready) { if (hasAtt) await runVision(text, a, paint); else await runText(text, a, paint, ground); }
+    if (a.unverified && a.content) a.content += "\n\n(Not checked: no matching Wikipedia page was found, so this comes from the small model's memory and may be wrong.)";
   } catch (e) { console.error(e); a.content = a.content || ("Something went wrong: " + (e && e.message ? e.message : e)); }
   if (raf) cancelAnimationFrame(raf);
   if (!a.tps && a.tout) a.tps = a.tout / ((performance.now() - t0) / 1000);
@@ -1245,8 +1259,30 @@ async function ask(fromVoice){
   if (voiceMode || fromVoice) speak(a.content);
 }
 
-async function runText(text, a, paint){
-  const msgs = [{ role:"system", content: MODES[mode].sys + HONEST + docPrompt() }, ...history.slice(doc ? -3 : isTiny() ? -3 : -9, -1).map(e => ({ role: e.role === "user" ? "user" : "assistant", content: e.content || "" })).filter(m => m.content)];
+/* ============================================================
+   WIKIPEDIA GROUNDING: look the topic up when online, then answer from that text
+   ============================================================ */
+const wikiOn = () => LS.get("amai2.wiki", true);
+function wikiWanted(text){
+  if (!wikiOn() || !navigator.onLine || doc || !["tutor", "think"].includes(mode)) return false;
+  const t = text.trim(); if (t.split(/\s+/).length < 2 || /^(hi|hello|hey|thanks|thank you|ok|okay|good (morning|evening|night))\b/i.test(t)) return false;
+  return (t.match(/[\x20-\x7E]/g) || []).length / t.length > 0.9;          // English only
+}
+async function wikiLookup(text){
+  const q = text.replace(/^(please\s+)?(what is|what's|what are|who is|who was|who are|explain|tell me about|do you know( about)?|define|describe|meaning of)\s+/i, "").replace(/[?.!]+$/, "").trim().slice(0, 120);
+  if (!q) return null;
+  const ac = new AbortController(), timer = setTimeout(() => ac.abort(), 7000);
+  try {
+    const url = "https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=" + encodeURIComponent(q) + "&gsrlimit=4&prop=extracts&exintro=1&explaintext=1&exlimit=4&exchars=900&format=json&origin=*";
+    const r = await fetch(url, { signal: ac.signal }); if (!r.ok) return null;
+    const pages = Object.values(((await r.json()).query || {}).pages || {}).sort((a, b) => a.index - b.index)
+      .filter(pg => pg.extract && pg.extract.length > 80 && !/may refer to|disambiguation/i.test(pg.extract.slice(0, 200)));
+    if (!pages.length) return null;
+    const top = pages.slice(0, 2); return { title: top[0].title, text: top.map(pg => `${pg.title}: ${pg.extract.replace(/\s+/g, " ").trim().slice(0, 700)}`).join("\n\n") };
+  } catch(e){ return null; } finally { clearTimeout(timer); }
+}
+async function runText(text, a, paint, ground){
+  const msgs = [{ role:"system", content: MODES[mode].sys + HONEST + docPrompt() + (ground ? `\n\nUse the reference text below to answer. Prefer it over your own memory, and do not add facts that are not in it. If it does not answer the question, say you are not sure.\nReference (from Wikipedia):\n${ground.text}` : "") }, ...history.slice(doc ? -3 : isTiny() ? -3 : -9, -1).map(e => ({ role: e.role === "user" ? "user" : "assistant", content: e.content || "" })).filter(m => m.content)];
   const stream = await engine.chat.completions.create({ messages: msgs, stream: true, stream_options: { include_usage: true }, temperature: isTiny() ? 0.25 : 0.5, top_p: 0.9, max_tokens: 700 });
   let chunks = 0, raw = "";
   for await (const c of stream) {
@@ -1452,7 +1488,7 @@ async function buildPdf(list, scope){
         else if (b.k === "code") { await gap("a", 6); await codeLines("a", b.lines, 20); await gap("a", 6); }
         else await lines("a", inlineRuns(b.t), 23);
       }
-      const chips = [a.tin ? `read ${fmtN(a.tin)}${a.est ? "~" : ""} tokens` : "", a.tout != null ? `wrote ${fmtN(a.tout)} tokens` : "", a.tps ? a.tps.toFixed(1) + " tokens/s" : "", `${a.calls || 0} network call${a.calls === 1 ? "" : "s"}`, a.offline ? "answered offline ✈" : ""].filter(Boolean);
+      const chips = [a.tin ? `read ${fmtN(a.tin)}${a.est ? "~" : ""} tokens` : "", a.tout != null ? `wrote ${fmtN(a.tout)} tokens` : "", a.src ? "source: " + a.src : "", a.tps ? a.tps.toFixed(1) + " tokens/s" : "", `${a.calls || 0} network call${a.calls === 1 ? "" : "s"}`, a.offline ? "answered offline ✈" : ""].filter(Boolean);
       await gap("a", 6); await lines("a", [{ t: chips.join("   ·   "), k: 1 }], 17, { color: "#1d7a52" });
       await gap("a", 10); x.fillStyle = "#e1e5f0"; x.fillRect(MX, y, CW, 2); y += 2;
     }
