@@ -76,7 +76,8 @@ body.in-start #tabs{display:none}
 #pdfView{position:fixed;inset:0;z-index:60;background:var(--bg);display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
 #pdfView .pvbar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line)}
 #pdfView .pvhint{font-size:11.5px;color:var(--mute);padding:6px 12px;border-bottom:1px solid var(--line)}
-#pdfView iframe{flex:1;border:0;background:#fff;width:100%}
+#pvPages{flex:1;overflow-y:auto;background:#2a2f45;padding:10px;display:flex;flex-direction:column;gap:10px;align-items:center}
+#pvPages img{width:100%;max-width:760px;background:#fff;box-shadow:0 2px 12px rgba(0,0,0,.4)}
 /* model bar */
 #modelbar{max-width:900px;width:100%;margin:0 auto;padding:0 16px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .mainmodel{display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:6px 12px;cursor:pointer;min-width:0}
@@ -209,6 +210,8 @@ body:not(.in-start) .logo{display:none}body:not(.in-start) #pilltxt{display:none
     <div class="pdesc" id="pDesc"></div>
     <label for="pModel" id="pModelLbl">MODEL</label>
     <select id="pModel"></select>
+    <div class="pdesc" id="pNote"></div>
+    <button class="btn ghost sm hide" id="pBig" type="button"></button>
     <div id="pSpeechWrap" class="hide"><label for="pSpeech">SPEECH INPUT (your voice → text)</label><select id="pSpeech" style="margin-top:6px"></select>
       <label for="pVoice" style="display:block;margin-top:10px">VOICE OUTPUT (answer read aloud)</label><select id="pVoice" style="margin-top:6px"></select></div>
     <div class="loads" id="pLoads"></div>
@@ -250,14 +253,14 @@ body:not(.in-start) .logo{display:none}body:not(.in-start) #pilltxt{display:none
 </main>
 
 <footer>
-  <span id="verTag" style="opacity:.6">v3.4</span> · Models run on this device: no server, no API key. Only the optional “Instant” dictation uses your browser’s own speech service.<br>
+  <span id="verTag" style="opacity:.6">v3.7</span> · Models run on this device: no server, no API key. Only the optional “Instant” dictation uses your browser’s own speech service.<br>
   Designed &amp; Architected by Krishnamurthy Kandregula · Made by Claude
 </footer>
 
 <div id="pdfView" class="hide">
-  <div class="pvbar"><button class="btn ghost sm" id="pvClose">‹ Back</button><b>PDF preview</b><button class="btn sm" id="pvPrint">⤓ Save as PDF</button></div>
-  <div class="pvhint">Tap “Save as PDF”. On iPhone, in the sheet that opens tap Share ⤴ → Save to Files. On a computer choose “Save as PDF” as the printer.</div>
-  <iframe id="pvFrame" title="PDF preview"></iframe>
+  <div class="pvbar"><button class="btn ghost sm" id="pvClose">‹ Back</button><b>PDF preview</b><button class="btn sm" id="pvPrint">⤓ Save PDF</button></div>
+  <div class="pvhint" id="pvHint">Tap “Save PDF”, then choose “Save to Files” (iPhone) or it downloads (computer).</div>
+  <div id="pvPages"></div>
 </div>
 
 <dialog id="dMenu">
@@ -338,7 +341,7 @@ body:not(.in-start) .logo{display:none}body:not(.in-start) #pilltxt{display:none
 /* ============================================================
    CONFIG
    ============================================================ */
-const APP_VERSION = "3.4";
+const APP_VERSION = "3.7";
 const DEF_LIBS = { webllm: "0.2.89", tf: "3.7.6" };      // versions this app was tested with
 let WEBLLM_URL, TF_DIST, TF_URL;                          // set by applyLibs() from DEF_LIBS or a user update
 const KOKORO_URL = "https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/dist/kokoro.web.js";
@@ -347,10 +350,11 @@ const KOKORO_ID = "onnx-community/Kokoro-82M-v1.0-ONNX";
 const ORT_FILES = ["ort-wasm-simd-threaded.jsep.mjs", "ort-wasm-simd-threaded.jsep.wasm"];
 
 const TEXT_MODELS = [
-  { id: "SmolLM2-360M-Instruct-q4f16_1-MLC", name: "SmolLM2 360M",  label: "Tiny · SmolLM2 360M (fastest)" },
-  { id: "Qwen2.5-0.5B-Instruct-q4f16_1-MLC", name: "Qwen2.5 0.5B",  label: "Light · Qwen2.5 0.5B" },
-  { id: "Llama-3.2-1B-Instruct-q4f16_1-MLC", name: "Llama 3.2 1B",  label: "Balanced · Llama 3.2 1B (distilled from Llama 3.1)" },
-  { id: "Qwen2.5-1.5B-Instruct-q4f16_1-MLC", name: "Qwen2.5 1.5B",  label: "Smarter · Qwen2.5 1.5B" },
+  { id: "SmolLM2-360M-Instruct-q4f16_1-MLC", name: "SmolLM2 360M",  label: "Tiny · SmolLM2 360M (fastest, weak on general knowledge)" },
+  { id: "Qwen2.5-0.5B-Instruct-q4f16_1-MLC", name: "Qwen2.5 0.5B",  label: "Light · Qwen2.5 0.5B (a bit better at facts)" },
+  { id: "Llama-3.2-1B-Instruct-q4f16_1-MLC", name: "Llama 3.2 1B",  label: "Balanced · Llama 3.2 1B (better answers)" },
+  { id: "Qwen2.5-1.5B-Instruct-q4f16_1-MLC", name: "Qwen2.5 1.5B",  label: "Smarter · Qwen2.5 1.5B (better answers)" },
+  { id: "Llama-3.2-3B-Instruct-q4f16_1-MLC", name: "Llama 3.2 3B",  label: "Smartest · Llama 3.2 3B (needs ~2.3 GB, may not fit on an iPhone)", heavy: true },
 ];
 const STT_MODELS = [
   { id: "Xenova/whisper-tiny.en", name: "Whisper Tiny (EN)",  label: "Whisper Tiny · English (~40 MB)", en: true },
@@ -367,6 +371,8 @@ const VLM_MODELS = [
   { id: "HuggingFaceTB/SmolVLM-500M-Instruct", name: "SmolVLM 500M", label: "SmolVLM 500M · image & video, sharper (~400 MB)" },
 ];
 
+const HONEST = " Be accurate and answer exactly what was asked. If you are not sure of a fact, say \"I am not sure\" instead of guessing. Never invent names, places or numbers.";
+const isTiny = () => /SmolLM2|0\.5B|360M/i.test(loaded.text || "");
 const MODES = {
   tutor:  { name: "🎓 Tutor",     sys: "You are a patient tutor. Explain simply, using a short everyday example (Indian context is welcome). Keep answers under 150 words unless asked for more.", ph: "Explain how UPI works" },
   notes:  { name: "📝 Summarize", sys: "You summarize text. Return 3 to 5 crisp bullet points, then one line starting with 'Action:' if any action is implied.", ph: "Paste notes or an article to summarize" },
@@ -450,7 +456,14 @@ let sttIsEn = true, ttsKind = LS.get("amai2.ttsKind", "device"), kokoroVoice = L
 let mode = LS.get("amai2.mode", "tutor"); if (!MODES[mode]) mode = "tutor";
 let history = LS.get("amai2.history", []);
 let voiceMode = LS.get("amai2.voiceMode", false);
-let purpose = LS.get("amai2.purpose", "chat"), starting = false, askBody = null;
+let purpose = LS.get("amai2.purpose", "chat"), starting = false, askBody = null, fallbackNote = "";
+const nameOfText = id => ((availableText.find(m => m.id === id) || TEXT_MODELS.find(m => m.id === id)) || { name: String(id || "the model") }).name;
+function fallbackText(failId){
+  const ok = id => id && id !== failId && !TEXT_MODELS.find(m => m.id === id && m.heavy) && (availableText.some(m => m.id === id) || TEXT_MODELS.some(m => m.id === id));
+  const last = LS.get("amai2.lastGood", null);
+  if (ok(last) && !(crashes["text:" + last] >= 2)) return last;
+  return ok(TEXT_MODELS[0].id) ? TEXT_MODELS[0].id : null;
+}
 const PURPOSES = {
   chat:  { icon:"💬", name:"Chat & PDFs", short:"Ask, write, summarize files", slot:"text", desc:"Ask questions, draft, brainstorm, write code, or tap 📎 to add a PDF or text file and ask for a summary. Loads one text model and nothing else.", ph:"Ask anything, or tap 📎 to add a PDF…", tip:"Tap 📎 to add a PDF or text file, then type “Summarize this”. Or just ask a question." },
   talk:  { icon:"🎙", name:"Voice", short:"Speak, hear the answer", slot:"text", desc:"Speak your question and hear the answer. Loads one text model, plus the speech models you choose below.", ph:"Tap 🎙 and speak…", tip:"Tap 🎙 and speak. The answer is read aloud." },
@@ -746,13 +759,26 @@ async function loadSlot(k){
     }
     const repo = repoOf(k, id), wasCached = cached[k + ":" + id];
     const sha = (navigator.onLine && !(k === "tts" && id === "device")) ? await remoteSha(repo) : null;
-    await LOADERS[k](id);
-    if (sha && (!wasCached || updates[k + ":" + id] || !revs[repo])) { revs[repo] = sha; LS.set("amai2.revs", revs); }
-    delete updates[k + ":" + id]; renderUpdateBadge();
-    delete failed[k + ":" + id]; LS.set("amai2.failed", failed);
-    if (crashes[k + ":" + id]) { delete crashes[k + ":" + id]; LS.set("amai2.crashes", crashes); }
-    selected[k] = id; LS.set("amai2.sel", selected);
-    if (k === "text") { LS.set("amai2.lastText", id); LS.set("amai2.noAuto", false); }
+    let usedId = id;
+    try { await LOADERS[k](id); }
+    catch (err) {
+      const fb = k === "text" ? fallbackText(id) : null; if (!fb) throw err;
+      errLog.push(new Date().toISOString() + ` load text:${id} failed (${explainErr(err)}); falling back to ${fb}`);
+      failed[k + ":" + id] = true; LS.set("amai2.failed", failed);
+      setSlotProgress(k, 0, `Could not load ${nameOfText(id)}. Loading ${nameOfText(fb)} instead…`);
+      try { if (engine) { await engine.unload(); } } catch(e){} engine = null; loaded.text = null; await new Promise(r => setTimeout(r, 400));
+      await LOADERS.text(fb); usedId = fb;
+      fallbackNote = `${nameOfText(id)} could not be loaded on this device (not enough memory), so ${nameOfText(fb)} is loaded instead.`;
+      toast(fallbackNote, 7000);
+    }
+    if (usedId === id) {
+      if (sha && (!wasCached || updates[k + ":" + id] || !revs[repo])) { revs[repo] = sha; LS.set("amai2.revs", revs); }
+      delete updates[k + ":" + id]; renderUpdateBadge();
+      delete failed[k + ":" + id]; LS.set("amai2.failed", failed);
+      if (crashes[k + ":" + id]) { delete crashes[k + ":" + id]; LS.set("amai2.crashes", crashes); }
+    }
+    selected[k] = usedId; LS.set("amai2.sel", selected); if (usedId !== id && sel) sel.value = usedId;
+    if (k === "text") { LS.set("amai2.lastText", usedId); LS.set("amai2.noAuto", false); if (!TEXT_MODELS.find(m => m.id === usedId && m.heavy)) LS.set("amai2.lastGood", usedId); }
     setSlotProgress(k, 1, "Ready");
     try { await navigator.storage.persist(); } catch(e){}
   } catch (e) {
@@ -778,7 +804,8 @@ async function ensure(k){
   L.classList.remove("hide"); L.style.color = ""; L.textContent = `⏳ ${cached[key] || isDevice ? "Loading" : "Downloading"} the ${nm} model… the first load can take a minute.`;
   ensuring = k; try { await loadSlot(k); } finally { ensuring = null; }
   if (!loaded[k]) return fail((($("msg-" + k) || {}).textContent) || (($("globalErr") || {}).textContent) || "Could not load the model. Try a smaller one from ‹ Models.");
-  L.classList.add("hide"); return true;
+  if (fallbackNote) { L.classList.remove("hide"); L.style.color = "var(--amber)"; L.textContent = "ℹ️ " + fallbackNote; fallbackNote = ""; } else L.classList.add("hide");
+  return true;
 }
 const gerr = m => { const e = $("globalErr"); e.textContent = m; e.classList.toggle("hide", !m); };
 function openModels(){ buildSlotsIfNeeded(); $("dModels").showModal(); }
@@ -1219,8 +1246,8 @@ async function ask(fromVoice){
 }
 
 async function runText(text, a, paint){
-  const msgs = [{ role:"system", content: MODES[mode].sys + docPrompt() }, ...history.slice(doc ? -3 : -9, -1).map(e => ({ role: e.role === "user" ? "user" : "assistant", content: e.content || "" })).filter(m => m.content)];
-  const stream = await engine.chat.completions.create({ messages: msgs, stream: true, stream_options: { include_usage: true }, temperature: 0.7, max_tokens: 700 });
+  const msgs = [{ role:"system", content: MODES[mode].sys + HONEST + docPrompt() }, ...history.slice(doc ? -3 : isTiny() ? -3 : -9, -1).map(e => ({ role: e.role === "user" ? "user" : "assistant", content: e.content || "" })).filter(m => m.content)];
+  const stream = await engine.chat.completions.create({ messages: msgs, stream: true, stream_options: { include_usage: true }, temperature: isTiny() ? 0.25 : 0.5, top_p: 0.9, max_tokens: 700 });
   let chunks = 0, raw = "";
   for await (const c of stream) {
     const d = c.choices[0] && c.choices[0].delta && c.choices[0].delta.content;
@@ -1299,100 +1326,181 @@ function toCSV(list){
   }
   return "﻿" + rows.map(r => r.map(csvCell).join(",")).join("\n");
 }
-function mdPrint(src){
-  const inl = t => esc(t).replace(/`([^`\n]+)`/g, "<code>$1</code>").replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>").replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,!?:;]|$)/g, "$1<i>$2</i>");
-  const lines = String(src || "").replace(/\r/g, "").split("\n"); let out = "", list = null, para = [], code = null;
-  const endList = () => { if (list) { out += `</${list}>`; list = null; } };
-  const endPara = () => { if (para.length) { out += `<p>${para.map(inl).join("<br>")}</p>`; para = []; } };
-  for (const raw of lines) {
-    if (code !== null) { if (/^```/.test(raw.trim())) { out += `<pre>${esc(code.join("\n"))}</pre>`; code = null; } else code.push(raw); continue; }
-    if (/^```/.test(raw.trim())) { endPara(); endList(); code = []; continue; }
+/* ============================================================
+   PDF REPORT: drawn on a canvas, written as a real .pdf file (works the same on iPhone and desktop)
+   ============================================================ */
+const PW = 1240, PH = 1754, MX = 86, MT = 90, MB = 120, CW = PW - 2 * MX;
+const FAM = 'system-ui,-apple-system,"Segoe UI","Noto Sans","Noto Sans Telugu","Noto Sans Devanagari",Arial,sans-serif', MONO = 'ui-monospace,Menlo,Consolas,monospace';
+function inlineRuns(str){
+  const runs = [], re = /(\*\*[^*\n]+\*\*|`[^`\n]+`|\*[^*\n]+\*)/g; let last = 0, m;
+  while ((m = re.exec(str))) { if (m.index > last) runs.push({ t: str.slice(last, m.index) }); const k = m[0];
+    runs.push(k.startsWith("**") ? { t: k.slice(2, -2), b: 1 } : k[0] === "`" ? { t: k.slice(1, -1), c: 1 } : { t: k.slice(1, -1), i: 1 }); last = m.index + k.length; }
+  if (last < str.length) runs.push({ t: str.slice(last) }); return runs;
+}
+function mdBlocks(src){
+  const out = []; let code = null;
+  for (const raw of String(src || "").replace(/\r/g, "").split("\n")) {
+    if (code !== null) { if (/^```/.test(raw.trim())) { out.push({ k: "code", lines: code }); code = null; } else code.push(raw); continue; }
+    if (/^```/.test(raw.trim())) { code = []; continue; }
     let m;
-    if (!raw.trim()) { endPara(); endList(); continue; }
-    if ((m = raw.match(/^\s*(#{1,4})\s+(.*)$/))) { endPara(); endList(); out += `<h${m[1].length + 2}>${inl(m[2])}</h${m[1].length + 2}>`; continue; }
-    if ((m = raw.match(/^\s*[-*•]\s+(.*)$/))) { endPara(); if (list !== "ul") { endList(); out += "<ul>"; list = "ul"; } out += `<li>${inl(m[1])}</li>`; continue; }
-    if ((m = raw.match(/^\s*\d+[.)]\s+(.*)$/))) { endPara(); if (list !== "ol") { endList(); out += "<ol>"; list = "ol"; } out += `<li>${inl(m[1])}</li>`; continue; }
-    endList(); para.push(raw);
+    if (!raw.trim()) { out.push({ k: "gap" }); continue; }
+    if ((m = raw.match(/^\s*(#{1,4})\s+(.*)$/))) out.push({ k: "h", lv: m[1].length, t: m[2] });
+    else if ((m = raw.match(/^\s*[-*•]\s+(.*)$/))) out.push({ k: "li", mark: "•", t: m[1] });
+    else if ((m = raw.match(/^\s*(\d+)[.)]\s+(.*)$/))) out.push({ k: "li", mark: m[1] + ".", t: m[2] });
+    else out.push({ k: "p", t: raw.trim() });
   }
-  if (code !== null) out += `<pre>${esc(code.join("\n"))}</pre>`;
-  endPara(); endList(); return out || "<p><i>(no answer)</i></p>";
+  if (code !== null) out.push({ k: "code", lines: code });
+  return out;
 }
-function buildReportHtml(list, scope){
+async function buildPdf(list, scope){
+  const cv = document.createElement("canvas"); cv.width = PW; cv.height = PH; const x = cv.getContext("2d");
+  const jpgs = []; let y = 0, pageNo = 0;
+  const font = (sz, o = {}) => `${o.i ? "italic " : ""}${o.b ? "700 " : "400 "}${sz}px ${(o.c || o.k) ? MONO : FAM}`;
+  const measure = (t, sz, o) => { x.font = font(sz, o); return x.measureText(t).width; };
+  const flush = async () => {
+    x.font = font(17); x.fillStyle = "#8a90a6"; x.textAlign = "center"; x.fillText(`Airplane Mode AI · private, on-device · page ${pageNo}`, PW / 2, PH - 56); x.textAlign = "left";
+    const blob = await new Promise(r => cv.toBlob(r, "image/jpeg", 0.87)); jpgs.push(new Uint8Array(await blob.arrayBuffer()));
+  };
+  const newPage = async () => { if (pageNo) await flush(); pageNo++; x.fillStyle = "#fff"; x.fillRect(0, 0, PW, PH); y = MT; };
+  const ensure = async h => { if (y + h > PH - MB) await newPage(); };
+  const rr = (X, Y, W, H, R, fill, stroke) => { x.beginPath(); x.roundRect ? x.roundRect(X, Y, W, H, R) : x.rect(X, Y, W, H); if (fill) { x.fillStyle = fill; x.fill(); } if (stroke) { x.strokeStyle = stroke; x.lineWidth = 2; x.stroke(); } };
+  function wrap(runs, maxW, sz){
+    const lines = []; let cur = [], w = 0;
+    const trim = () => { while (cur.length && cur[cur.length - 1].t === " ") cur.pop(); };
+    for (const r of runs) for (const tk of r.t.split(/(\s+)/).filter(v => v !== "")) {
+      if (/^\s+$/.test(tk)) { if (cur.length) { const sw = measure(" ", sz, r); cur.push({ ...r, t: " ", w: sw }); w += sw; } continue; }
+      const tw = measure(tk, sz, r);
+      if (w + tw > maxW && cur.length) { trim(); lines.push(cur); cur = []; w = 0; }
+      if (tw > maxW) { let part = ""; for (const ch of tk) { if (measure(part + ch, sz, r) > maxW && part) { cur.push({ ...r, t: part, w: measure(part, sz, r) }); lines.push(cur); cur = []; part = ch; } else part += ch; } if (part) { const pw = measure(part, sz, r); cur.push({ ...r, t: part, w: pw }); w = pw; } continue; }
+      cur.push({ ...r, t: tk, w: tw }); w += tw;
+    }
+    trim(); if (cur.length) lines.push(cur); return lines.length ? lines : [[]];
+  }
+  const strip = (kind, h) => {
+    if (kind === "q") { x.fillStyle = "#eaf1ff"; x.fillRect(MX, y, CW, h); x.fillStyle = "#3b82f6"; x.fillRect(MX, y, 8, h); }
+    else { x.fillStyle = "#e1e5f0"; x.fillRect(MX + CW - 2, y, 2, h); x.fillStyle = "#ffb020"; x.fillRect(MX, y, 8, h); }
+  };
+  const PAD = 28;
+  const gap = async (kind, h) => { await ensure(h); strip(kind, h); y += h; };
+  async function lines(kind, runs, sz, o = {}){
+    const ind = o.indent || 0, maxW = CW - 8 - 2 * PAD - ind, lh = Math.round(sz * (o.lh || 1.55));
+    for (const ln of wrap(runs, maxW, sz)) {
+      await ensure(lh); strip(kind, lh); let px = MX + 8 + PAD + ind; const by = y + lh * 0.72;
+      if (o.mark) { x.font = font(sz, { b: 1 }); x.fillStyle = o.markColor || "#b57a00"; x.fillText(o.mark, MX + 8 + PAD + (o.markX || 0), by); }
+      for (const r of ln) { x.font = font(sz, r); if (r.c) { x.fillStyle = "#eef0f7"; x.fillRect(px - 3, y + lh * 0.12, r.w + 6, lh * 0.8); } x.fillStyle = r.c ? "#0f1426" : (o.color || "#1b2033"); x.fillText(r.t, px, by); px += r.w; }
+      y += lh;
+    }
+  }
+  async function codeLines(kind, arr, sz){
+    const lh = Math.round(sz * 1.5), maxW = CW - 8 - 2 * PAD - 28;
+    for (const raw of arr.length ? arr : [""]) for (const ln of wrap([{ t: raw || " ", k: 1 }], maxW, sz)) {
+      await ensure(lh); strip(kind, lh); x.fillStyle = "#0f1426"; x.fillRect(MX + 8 + PAD - 14, y, CW - 8 - 2 * PAD + 28, lh);
+      let px = MX + 8 + PAD; x.font = font(sz, { k: 1 }); x.fillStyle = "#e8ecff"; for (const r of ln) { x.fillText(r.t, px, y + lh * 0.72); px += r.w; } y += lh;
+    }
+  }
+  const section = async t => { await ensure(80); y += 26; x.font = font(18, { b: 1, k: 1 }); x.fillStyle = "#6a7190"; x.fillText(t.split("").join(" ").replace(/ {2,}/g, "  ").slice(0, 120), MX, y + 18); y += 30; x.fillStyle = "#e1e5f0"; x.fillRect(MX, y, CW, 2); y += 18; };
+
+  // ---- data
   const t = sumTok(list), pairs = [];
-  for (let i = 0; i < list.length; i++) {
-    const e = list[i];
-    if (e.role === "user") { const n = list[i + 1] && list[i + 1].role === "assistant" ? list[++i] : null; pairs.push({ q: e, a: n }); }
-    else pairs.push({ q: null, a: e });
+  for (let i = 0; i < list.length; i++) { const e = list[i]; if (e.role === "user") { const n = list[i + 1] && list[i + 1].role === "assistant" ? list[++i] : null; pairs.push({ q: e, a: n }); } else pairs.push({ q: null, a: e }); }
+  const models = [...new Set(pairs.map(v => v.a && v.a.model).filter(Boolean))], offline = pairs.filter(v => v.a && v.a.offline).length, calls = pairs.reduce((n, v) => n + ((v.a && v.a.calls) || 0), 0);
+
+  // ---- cover
+  await newPage();
+  rr(MX, y, CW, 250, 28, "#0f1730"); x.fillStyle = "#1b2a55"; x.beginPath(); x.moveTo(MX + CW * 0.55, y); x.lineTo(MX + CW - 28, y); x.quadraticCurveTo(MX + CW, y, MX + CW, y + 28); x.lineTo(MX + CW, y + 250 - 28); x.quadraticCurveTo(MX + CW, y + 250, MX + CW - 28, y + 250); x.lineTo(MX + CW * 0.35, y + 250); x.closePath(); x.fill();
+  x.font = font(18, { b: 1, k: 1 }); x.fillStyle = "#ffb020"; x.fillText("A I R P L A N E   M O D E   A I   ·   P R I V A T E   ·   O N - D E V I C E", MX + 40, y + 62);
+  x.font = font(66, { b: 1 }); x.fillStyle = "#fff"; x.fillText("Questions & Answers", MX + 40, y + 140);
+  x.font = font(24); x.fillStyle = "#b9c3e6"; x.fillText(`${new Date().toLocaleString("en-IN", { dateStyle: "long", timeStyle: "short" })}  ·  ${scope}`, MX + 40, y + 196);
+  x.font = font(70); x.fillText("✈️", MX + CW - 120, y + 110);
+  y += 250 + 28;
+  const stats = [["Q&A", String(pairs.length), `${list.length} messages`], ["TOKENS", fmtN(t.in + t.out), `read ${fmtN(t.in)} · wrote ${fmtN(t.out)}`], ["OFFLINE ✈", `${offline}/${pairs.length}`, "answered with no internet"], ["NETWORK CALLS", String(calls), models.join(", ").slice(0, 26)]];
+  const sw = (CW - 3 * 16) / 4;
+  stats.forEach((st, i) => { const sx = MX + i * (sw + 16); rr(sx, y, sw, 130, 16, "#f8f9fd", "#e1e5f0"); x.font = font(15, { b: 1, k: 1 }); x.fillStyle = "#6a7190"; x.fillText(st[0], sx + 18, y + 34); x.font = font(40, { b: 1 }); x.fillStyle = "#10162b"; x.fillText(st[1], sx + 18, y + 84); x.font = font(16); x.fillStyle = "#6a7190"; x.fillText(st[2], sx + 18, y + 114, sw - 30); });
+  y += 130 + 10;
+
+  // ---- contents
+  if (pairs.length > 1) {
+    await section("CONTENTS");
+    for (let i = 0; i < Math.min(pairs.length, 14); i++) {
+      await ensure(46); const q = pairs[i].q; let txt = String((q && (q.content || q.attach)) || "(answer)").replace(/\s+/g, " "); if (txt.length > 80) txt = txt.slice(0, 77) + "…";
+      x.fillStyle = "#10162b"; x.beginPath(); x.arc(MX + 17, y + 20, 17, 0, 7); x.fill(); x.font = font(18, { b: 1 }); x.fillStyle = "#ffb020"; x.textAlign = "center"; x.fillText(String(i + 1), MX + 17, y + 27); x.textAlign = "left";
+      x.font = font(23); x.fillStyle = "#1b2033"; x.fillText(txt, MX + 50, y + 28, CW - 60); y += 46;
+    }
+    if (pairs.length > 14) { await ensure(40); x.font = font(20, { i: 1 }); x.fillStyle = "#6a7190"; x.fillText(`… and ${pairs.length - 14} more`, MX + 50, y + 24); y += 40; }
   }
-  const models = [...new Set(pairs.map(x => x.a && x.a.model).filter(Boolean))];
-  const offline = pairs.filter(x => x.a && x.a.offline).length, calls = pairs.reduce((n, x) => n + ((x.a && x.a.calls) || 0), 0);
-  const first = list.length ? list[0].ts : Date.now(), last = list.length ? list[list.length - 1].ts : Date.now();
-  const short = s => { s = String(s || "").replace(/\s+/g, " ").trim(); return s.length > 90 ? s.slice(0, 87) + "…" : s; };
-  const toc = pairs.map((x, i) => `<li><a href="#qa${i + 1}"><span class="n">${i + 1}</span>${esc(short(x.q ? (x.q.content || (x.q.attach ? "(" + x.q.attach + ")" : "")) : "(answer)"))}</a></li>`).join("");
-  const cards = pairs.map((x, i) => {
-    const q = x.q, a = x.a;
-    const chips = a ? [a.tin != null ? (a.tin ? `read ${fmtN(a.tin)}${a.est ? "~" : ""} tokens` : "") : "", a.tout != null ? `wrote ${fmtN(a.tout)} tokens` : "", a.tps ? a.tps.toFixed(1) + " tokens/s" : "", `${a.calls || 0} network call${a.calls === 1 ? "" : "s"}`, a.offline ? "answered offline ✈" : ""].filter(Boolean) : [];
-    return `<section class="qa" id="qa${i + 1}">
-      <div class="qh"><span class="badge">Q${i + 1}</span><span class="when">${esc(q ? timeStr(q.ts) : a ? timeStr(a.ts) : "")}${q && q.mode ? " · " + esc(q.mode) + " mode" : ""}</span></div>
-      ${q ? `<div class="q"><div class="lbl">QUESTION</div><div class="qt">${esc(q.content || "").replace(/\n/g, "<br>")}</div>${q.attach ? `<div class="att">📎 ${esc(q.attach)}</div>` : ""}</div>` : ""}
-      ${a ? `<div class="a"><div class="lbl">ANSWER · ${esc(a.model || "on-device model")}</div><div class="at">${mdPrint(a.content)}</div><div class="chips">${chips.map(c => `<span>${esc(c)}</span>`).join("")}</div></div>` : ""}
-    </section>`;
-  }).join("");
-  const stat = (k, v, sub) => `<div class="stat"><b>${esc(k)}</b><span>${esc(v)}</span><small>${esc(sub || "")}</small></div>`;
-  return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Airplane Mode AI: Q&A report</title><style>
-  @page{size:A4;margin:14mm 13mm 16mm;@bottom-center{content:"Airplane Mode AI · page " counter(page) " of " counter(pages);font:9px system-ui,sans-serif;color:#8a90a6}}
-  *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-  body{margin:0;font:13px/1.62 system-ui,-apple-system,"Segoe UI","Noto Sans","Noto Sans Telugu","Noto Sans Devanagari",sans-serif;color:#1b2033;background:#fff}
-  @media screen{body{padding:14px;max-width:860px;margin:0 auto}}
-  .hero{background:linear-gradient(135deg,#0b1020,#1b2a55);color:#fff;border-radius:16px;padding:22px 24px;position:relative;overflow:hidden}
-  .hero .tag{font:600 10px ui-monospace,Menlo,monospace;letter-spacing:2px;color:#ffb020}
-  .hero h1{font-size:26px;line-height:1.15;margin:6px 0 4px;letter-spacing:.2px}
-  .hero p{margin:0;color:#b9c3e6;font-size:12.5px}
-  .hero .plane{position:absolute;right:18px;top:10px;font-size:46px;opacity:.9}
-  @media screen and (max-width:560px){.hero .plane{font-size:28px;top:10px;right:14px}.hero h1{font-size:22px;padding-right:36px}}
-  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:14px 0}
-  @media screen and (max-width:560px){.stats{grid-template-columns:repeat(2,1fr)}}
-  .stat{border:1px solid #e1e5f0;border-radius:12px;padding:9px 11px;background:#f8f9fd}
-  .stat b{display:block;font:600 9.5px ui-monospace,Menlo,monospace;letter-spacing:1px;color:#6a7190}
-  .stat span{display:block;font-size:20px;font-weight:700;color:#10162b;margin-top:1px}
-  .stat small{display:block;font-size:10.5px;color:#6a7190}
-  h2.sec{font:700 11px ui-monospace,Menlo,monospace;letter-spacing:1.5px;color:#6a7190;margin:18px 0 8px;border-bottom:1px solid #e1e5f0;padding-bottom:5px}
-  .toc{list-style:none;margin:0;padding:0;columns:1}
-  .toc li{padding:3px 0;border-bottom:1px dotted #e1e5f0;break-inside:avoid}
-  .toc a{color:#1b2033;text-decoration:none;display:flex;gap:10px;font-size:12px}
-  .toc .n{flex:none;width:22px;height:22px;border-radius:50%;background:#10162b;color:#ffb020;font:700 10.5px/22px system-ui;text-align:center}
-  .qa{margin:0 0 16px;padding:0}
-  .qh{display:flex;align-items:center;gap:10px;margin-bottom:6px;break-after:avoid}
-  .badge{background:#10162b;color:#ffb020;font:700 12px ui-monospace,Menlo,monospace;padding:3px 10px;border-radius:999px}
-  .when{color:#6a7190;font-size:11px}
-  .q{background:#eaf1ff;border-left:4px solid #3b82f6;border-radius:10px;padding:10px 14px;break-inside:avoid}
-  .a{background:#fff;border:1px solid #e1e5f0;border-left:4px solid #ffb020;border-radius:10px;padding:10px 14px;margin-top:8px}
-  .lbl{font:700 9.5px ui-monospace,Menlo,monospace;letter-spacing:1.5px;color:#6a7190;margin-bottom:3px}
-  .qt{font-size:14px;font-weight:600;color:#10162b}
-  .att{display:inline-block;margin-top:6px;background:#fff;border:1px solid #c9d6f5;border-radius:999px;padding:2px 10px;font-size:11px;color:#3b4a7a}
-  .at p{margin:5px 0}.at h3,.at h4,.at h5{margin:10px 0 3px;color:#10162b}.at h3{font-size:15px}.at h4{font-size:14px}.at h5{font-size:13px}
-  .at ul,.at ol{margin:5px 0 5px 20px;padding:0}.at li{margin:2px 0}
-  .at code{font-family:ui-monospace,Menlo,monospace;font-size:11.5px;background:#f0f2f8;padding:1px 5px;border-radius:4px}
-  .at pre{background:#0f1426;color:#e8ecff;border-radius:8px;padding:10px 12px;font:11px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;word-break:break-word;margin:7px 0}
-  .chips{margin-top:8px;display:flex;gap:5px;flex-wrap:wrap}
-  .chips span{font:10.5px ui-monospace,Menlo,monospace;background:#eaf8f1;color:#1d7a52;border:1px solid #c5ebd9;border-radius:999px;padding:1px 8px}
-  .foot{margin-top:22px;padding-top:10px;border-top:1px solid #e1e5f0;color:#8a90a6;font-size:10.5px;text-align:center}
-  </style></head><body>
-  <div class="hero"><div class="plane">✈️</div><div class="tag">AIRPLANE MODE AI · PRIVATE · ON-DEVICE</div><h1>Questions &amp; Answers</h1><p>${esc(new Date().toLocaleString("en-IN", { dateStyle: "long", timeStyle: "short" }))} · ${esc(scope)}</p></div>
-  <div class="stats">${stat("Q&A", String(pairs.length), `${list.length} messages`)}${stat("TOKENS", fmtN(t.in + t.out), `read ${fmtN(t.in)} · wrote ${fmtN(t.out)}`)}${stat("OFFLINE ✈", `${offline}/${pairs.length}`, "answered with no internet")}${stat("NETWORK CALLS", String(calls), models.length ? models.join(", ") : "")}</div>
-  ${pairs.length > 1 ? `<h2 class="sec">CONTENTS</h2><ol class="toc">${toc}</ol>` : ""}
-  <h2 class="sec">CONVERSATION · ${esc(timeStr(first))}${last !== first ? " → " + esc(timeStr(last)) : ""}</h2>
-  ${cards || "<p>No questions yet.</p>"}
-  <div class="foot">Every answer was generated on the device by an on-device model. No server, no API key.<br>Designed &amp; Architected by Krishnamurthy Kandregula · Made by Claude</div>
-  </body></html>`;
+  await section("CONVERSATION");
+
+  // ---- Q&A cards
+  for (let i = 0; i < pairs.length; i++) {
+    const { q, a } = pairs[i];
+    await ensure(300);
+    const lab = `Q${i + 1}`; x.font = font(24, { b: 1, k: 1 }); const bw = x.measureText(lab).width + 40; rr(MX, y, bw, 44, 22, "#10162b"); x.fillStyle = "#ffb020"; x.fillText(lab, MX + 20, y + 31);
+    x.font = font(19); x.fillStyle = "#6a7190"; x.fillText(`${timeStr((q || a).ts)}${q && q.mode ? "  ·  " + q.mode + " mode" : ""}`, MX + bw + 16, y + 30); y += 60;
+    if (q) {
+      await gap("q", 12); await lines("q", [{ t: "QUESTION", b: 1, k: 1 }], 16, { color: "#6a7190" });
+      for (const ln of String(q.content || "(attachment only)").split("\n")) await lines("q", [{ t: ln || " ", b: 1 }], 27, { color: "#10162b", lh: 1.45 });
+      if (q.attach) await lines("q", [{ t: "📎 " + q.attach }], 20, { color: "#3b4a7a" });
+      await gap("q", 14); y += 14;
+    }
+    if (a) {
+      await ensure(120); x.fillStyle = "#e1e5f0"; x.fillRect(MX, y, CW, 2); y += 2;
+      await gap("a", 12); await lines("a", [{ t: `ANSWER · ${a.model || "on-device model"}`, b: 1, k: 1 }], 16, { color: "#6a7190" });
+      for (const b of mdBlocks(a.content || "(no answer)")) {
+        if (b.k === "gap") await gap("a", 8);
+        else if (b.k === "h") await lines("a", inlineRuns(b.t).map(r => ({ ...r, b: 1 })), b.lv <= 1 ? 31 : b.lv === 2 ? 28 : 25, { color: "#10162b", lh: 1.4 });
+        else if (b.k === "li") await lines("a", inlineRuns(b.t), 23, { indent: 44, mark: b.mark, markX: 8 });
+        else if (b.k === "code") { await gap("a", 6); await codeLines("a", b.lines, 20); await gap("a", 6); }
+        else await lines("a", inlineRuns(b.t), 23);
+      }
+      const chips = [a.tin ? `read ${fmtN(a.tin)}${a.est ? "~" : ""} tokens` : "", a.tout != null ? `wrote ${fmtN(a.tout)} tokens` : "", a.tps ? a.tps.toFixed(1) + " tokens/s" : "", `${a.calls || 0} network call${a.calls === 1 ? "" : "s"}`, a.offline ? "answered offline ✈" : ""].filter(Boolean);
+      await gap("a", 6); await lines("a", [{ t: chips.join("   ·   "), k: 1 }], 17, { color: "#1d7a52" });
+      await gap("a", 10); x.fillStyle = "#e1e5f0"; x.fillRect(MX, y, CW, 2); y += 2;
+    }
+    y += 40;
+  }
+  await ensure(120); x.font = font(19); x.fillStyle = "#8a90a6"; x.textAlign = "center";
+  x.fillText("Every answer was generated on this device. No server, no API key.", PW / 2, y + 20); x.fillText("Designed & Architected by Krishnamurthy Kandregula · Made by Claude", PW / 2, y + 52); x.textAlign = "left";
+  await flush(); return jpgs;
 }
-function printPDF(list, scope){
+function makePdf(jpgs){
+  const enc = new TextEncoder(), chunks = [], offs = []; let len = 0;
+  const add = b => { const u = typeof b === "string" ? enc.encode(b) : b; chunks.push(u); len += u.length; };
+  const obj = (n, body) => { offs[n] = len; add(`${n} 0 obj\n${body}\nendobj\n`); };
+  const N = jpgs.length, W = 595.28, H = 841.89;
+  add("%PDF-1.4\n");
+  obj(1, "<< /Type /Catalog /Pages 2 0 R >>");
+  obj(2, `<< /Type /Pages /Kids [${jpgs.map((_, i) => `${3 + 3 * i} 0 R`).join(" ")}] /Count ${N} >>`);
+  jpgs.forEach((j, i) => {
+    const p = 3 + 3 * i, cs = `q ${W} 0 0 ${H} 0 0 cm /Im0 Do Q`;
+    obj(p, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /XObject << /Im0 ${p + 2} 0 R >> >> /Contents ${p + 1} 0 R >>`);
+    obj(p + 1, `<< /Length ${cs.length} >>\nstream\n${cs}\nendstream`);
+    offs[p + 2] = len; add(`${p + 2} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${PW} /Height ${PH} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${j.length} >>\nstream\n`); add(j); add("\nendstream\nendobj\n");
+  });
+  const total = 3 + 3 * N, xr = len; let xs = `xref\n0 ${total}\n0000000000 65535 f \n`;
+  for (let n = 1; n < total; n++) xs += String(offs[n]).padStart(10, "0") + " 00000 n \n";
+  add(xs + `trailer\n<< /Size ${total} /Root 1 0 R >>\nstartxref\n${xr}\n%%EOF`);
+  return new Blob(chunks, { type: "application/pdf" });
+}
+let pdfFile = null, pdfUrls = [];
+async function printPDF(list, scope){
   if (!list.length) return toast("Nothing to export yet. Ask a question first.");
   try { $("dExport").close(); } catch(e){}
-  $("pvFrame").srcdoc = buildReportHtml(list, scope); $("pdfView").classList.remove("hide");
+  toast("Building your PDF…", 60000);
+  try {
+    const jpgs = await buildPdf(list, scope); toast("PDF ready", 1500);
+    pdfFile = new File([makePdf(jpgs)], `airplane-ai-qa-${stamp()}.pdf`, { type: "application/pdf" });
+    pdfUrls.forEach(u => URL.revokeObjectURL(u)); pdfUrls = [];
+    $("pvPages").innerHTML = ""; for (const j of jpgs) { const im = new Image(), u = URL.createObjectURL(new Blob([j], { type: "image/jpeg" })); pdfUrls.push(u); im.src = u; $("pvPages").appendChild(im); }
+    $("pvHint").textContent = `${jpgs.length} page${jpgs.length === 1 ? "" : "s"} · ${(pdfFile.size / 1024).toFixed(0)} KB. Tap “Save PDF”, then choose “Save to Files” (iPhone) or it downloads (computer).`;
+    $("pdfView").classList.remove("hide");
+  } catch(e){ console.error(e); toast("Could not build the PDF: " + (e && e.message ? e.message : e), 6000); }
 }
-$("pvClose").onclick = () => { $("pdfView").classList.add("hide"); $("pvFrame").srcdoc = ""; };
-$("pvPrint").onclick = () => { try { const w = $("pvFrame").contentWindow; w.focus(); w.print(); } catch(e){ toast("Printing is not available in this browser. Open the app in Safari or Chrome."); } };
+$("pvClose").onclick = () => { $("pdfView").classList.add("hide"); $("pvPages").innerHTML = ""; pdfUrls.forEach(u => URL.revokeObjectURL(u)); pdfUrls = []; };
+$("pvPrint").onclick = async () => {
+  if (!pdfFile) return;
+  try { if (navigator.canShare && navigator.canShare({ files: [pdfFile] })) { await navigator.share({ files: [pdfFile], title: "Airplane Mode AI: Q&A" }); return; } } catch(e){ if (e && e.name === "AbortError") return; }
+  const url = URL.createObjectURL(pdfFile), a = document.createElement("a"); a.href = url; a.download = pdfFile.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 8000);
+};
 function updateExportInfo(){
   const list = entriesFor($("exScope").value), t = sumTok(list);
   $("exInfo").textContent = `${Math.floor(list.length / 2)} Q&A · ${list.length} messages · in ${fmtN(t.in)} / out ${fmtN(t.out)} tokens`;
@@ -1619,6 +1727,9 @@ function isReady(k){
 }
 function updateStartInfo(){
   const need = needSlots(), pm = $("pModel");
+  const txt = PURPOSES[$("purpose").value].slot === "text", tiny = /SmolLM2|Qwen2\.5-0\.5B/i.test(pm.value);
+  $("pNote").textContent = !txt ? "" : tiny ? "Small models are good at rewriting, summarizing, code and answering from your own PDF, but they often get general-knowledge questions wrong. For facts, pick a larger model." : "";
+  const big = $("pBig"); big.classList.toggle("hide", !(txt && isIOS)); big.textContent = LS.get("amai2.big", false) ? "Hide larger models (safer for the iPhone)" : "Show larger, smarter models (needs a recent iPhone, may close the app)";
   const names = need.map(k => k === "stt" ? $("pSpeech").selectedOptions[0].textContent.split(" ·")[0] : k === "tts" ? "Kokoro voice" : (pm.selectedOptions[0] ? pm.selectedOptions[0].textContent : ""));
   $("pLoads").innerHTML = `Loads only: <b>${esc(names.join(" + "))}</b><br><span style="color:var(--mute)">Everything else stays unloaded to save memory.</span>`;
   $("pStart").textContent = need.every(isReady) ? "Continue ›" : "Start ›";
@@ -1649,6 +1760,7 @@ async function startPurpose(){
     if (isReady(k)) continue;
     $("pMsg").textContent = "Preparing…";
     await loadSlot(k);
+    if (k === "text" && fallbackNote && loaded.text) { const fb = selected.text; if ([...$("pModel").options].some(o => o.value === fb)) $("pModel").value = fb; }
     if (!isReady(k)) { ok = false; const m = ($("msg-" + k) || {}).textContent || ($("globalErr") || {}).textContent || "Could not load. Try a smaller model."; $("pMsg").style.color = "var(--red)"; $("pMsg").textContent = "⚠ " + m.replace(/^⚠\s*/, ""); break; }
   }
   starting = false; $("pStart").disabled = false;
@@ -1664,11 +1776,12 @@ function enterApp(){
   $("micBtn").classList.toggle("hide", purpose === "photo");
   $("file").accept = purpose === "photo" ? "image/*,video/*" : "application/pdf,.pdf,text/*,.txt,.md,.csv,.json,.html,.xml,.log,.py,.js,.ts,.java,.c,.cpp,.yaml,.yml";
   $("attachBtn").classList.remove("hide");
-  renderTabs(); renderModes(); $("input").placeholder = P.ph; $("tip").textContent = "✈️ " + P.tip + " Everything runs on this device."; $("tip").classList.remove("hide");
+  renderTabs(); renderModes(); $("input").placeholder = P.ph; $("tip").textContent = fallbackNote ? "ℹ️ " + fallbackNote : "✈️ " + P.tip + " Everything runs on this device."; $("tip").classList.remove("hide"); fallbackNote = "";
   renderModelBar(); renderChat(); syncComposer();
   window.scrollTo(0, 0);
 }
 $("pVoice").onchange = updateStartInfo;
+$("pBig").onclick = () => { LS.set("amai2.big", !LS.get("amai2.big", false)); location.reload(); };
 $("pModel").onchange = updateStartInfo; $("pSpeech").onchange = updateStartInfo;
 $("pStart").onclick = () => { const need = needSlots(); if (need.every(isReady)) { purpose = $("purpose").value; LS.set("amai2.purpose", purpose); for (const k of need) selected[k] = slotModelId(k); LS.set("amai2.sel", selected);
   if (purpose === "talk") { if (!need.includes("tts")) { ttsKind = "device"; LS.set("amai2.ttsKind", "device"); } LS.set("amai2.sttEngine", need.includes("stt") ? "private" : "instant"); }
@@ -1714,11 +1827,8 @@ async function boot(){
       .sort((a, b) => (a.vram_required_MB || 0) - (b.vram_required_MB || 0)).slice(0, 18)
       .map(m => ({ id: m.model_id, group: "More models (found in the engine)", name: m.model_id.replace(/-q4f16_1-MLC$/, "").replace(/-Instruct/i, ""), label: m.model_id.replace(/-q4f16_1-MLC$/, "") + gpu(m) }));
     availableText = [...rec, ...more];
-    if (isIOS && !LS.get("amai2.big", false)) {            // iPhone Safari kills tabs that use too much memory: only offer the two small models
-      const small = new Set([TEXT_MODELS[0].id, TEXT_MODELS[1].id]);
-      availableText = availableText.filter(m => small.has(m.id) || m.id === loaded.text);
-      if (!availableText.length) availableText = TEXT_MODELS.slice(0, 2);
-    }
+    if (isIOS && !LS.get("amai2.big", false)) availableText = availableText.filter(m => m.group === "Recommended" || m.id === loaded.text);   // extras found in the engine stay hidden on iPhone
+    if (!availableText.length) availableText = TEXT_MODELS.slice();
     warmCache();
   }
   buildSlots(); slotsBuilt = true;
@@ -1733,9 +1843,10 @@ async function boot(){
     const c = $("crash"); c.innerHTML = `The app was closed by your phone while <b>${esc(crashed)}</b>, most likely because it ran out of memory. Automatic loading is paused so it does not repeat. Close other apps and tabs and load one model at a time. For speech, use <b>Instant dictation</b> (no download); for text, a smaller model (SmolLM2 360M or Qwen2.5 0.5B).`;
     c.classList.remove("hide"); LS.set("amai2.noAuto", true);
     if (g && g.slot === "text") {
-      selected.text = TEXT_MODELS[0].id; LS.set("amai2.sel", selected);
-      const sel = $("sel-text"); if (sel && [...sel.options].some(o => o.value === TEXT_MODELS[0].id)) sel.value = TEXT_MODELS[0].id;
-      c.innerHTML += ` <b>Switched to SmolLM2 360M</b> (the smallest). Previous model: ${esc(String(g.id))}.`;
+      const fb = fallbackText(g.id) || TEXT_MODELS[0].id;
+      selected.text = fb; LS.set("amai2.sel", selected);
+      const sel = $("sel-text"); if (sel && [...sel.options].some(o => o.value === fb)) sel.value = fb;
+      c.innerHTML += ` <b>${esc(nameOfText(g.id))} did not fit in this phone's memory, so ${esc(nameOfText(fb))} is selected instead.</b>`;
     }
   }
   showStart();
